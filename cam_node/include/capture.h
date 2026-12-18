@@ -38,12 +38,10 @@ framesize_t supportedFrame(int frame) {
 bool requestedFrame(int frame) { return frame==FRAMESIZE_UXGA || frame==FRAMESIZE_FHD; }
 size_t copyMatchingFrame(framesize_t size,uint8_t *buffer,size_t capacity) {
   const uint32_t started=millis();
-  for (int i=0;i<4 && millis()-started<2000;++i) {
+  for (int i=0;i<8 && millis()-started<2000;++i) {
     auto *fb=esp_camera_fb_get();
     if (!fb) return 0;
-    const bool valid=fb->width==resolution[size].width && fb->height==resolution[size].height &&
-      fb->format==PIXFORMAT_JPEG && fb->len>=4 && fb->len<=capacity &&
-      fb->buf[0]==0xff && fb->buf[1]==0xd8 && fb->buf[fb->len-2]==0xff && fb->buf[fb->len-1]==0xd9;
+    const bool valid=matchesJpeg(fb,size,capacity);
     const size_t bytes=valid?fb->len:0;
     if (bytes) memcpy(buffer,fb->buf,bytes);
     esp_camera_fb_return(fb);

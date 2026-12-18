@@ -432,10 +432,10 @@ const char *command(const String &path, JsonObjectConst o) {
       return reading(device=="rain_aht"?0:1).ok?nullptr:"sensor_offline";
     if (device=="camera") {
       if (testJob) return "camera_test_busy";
+      cameraTestCode=0; cameraTestMs=0;
       if (!cameraOnline() || !(camStatus["sd_ok"] | false)) return "camera_or_sd_offline";
-      cameraTestStarted=millis(); cameraTestMs=0;
+      cameraTestStarted=millis();
       testJob=cameraPost("/api/capture?session=tests&tag=test");
-      cameraTestCode=0;
       return testJob?nullptr:"camera_queue_full";
     }
     if (!manual(MANUAL)) return BUSY;

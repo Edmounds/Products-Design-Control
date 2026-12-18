@@ -50,8 +50,7 @@ void streamWorker(void *buffer) {
         if (previewReady && xSemaphoreTake(cameraMutex,pdMS_TO_TICKS(30))==pdTRUE) {
           auto *fb=esp_camera_fb_get();
           if (fb) {
-            if (fb->format==PIXFORMAT_JPEG && fb->len<=PREVIEW_CAP &&
-                fb->width==640 && fb->height==480) {
+            if (matchesJpeg(fb,FRAMESIZE_VGA,PREVIEW_CAP)) {
               size=fb->len;
               memcpy(jpeg,fb->buf,size);
             }

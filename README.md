@@ -10,6 +10,8 @@
 
 | 任务 | 入口 |
 | --- | --- |
+| 确认双板联机、复测抓拍与断线重连 | [双板通信实测与串口命令](output/双板通信实测.md) |
+| 查看现有通信方式和手机 App 方案 | [双板网络与 BLE 评估](PLAN.md#mobile-link) |
 | 主控固件、运动和环境控制 | [main_controller](main_controller/) · [主循环](main_controller/src/main.cpp) · [引脚表](main_controller/include/pins.h) |
 | 摄像头、抓拍、TF 卡与相册 | [cam_node](cam_node/) · [主循环](cam_node/src/main.cpp) · [摄像头配置](cam_node/include/cam_hw.h) |
 | 修改手机和电脑使用的控制台 | [main_controller/web/index.html](main_controller/web/index.html) |
@@ -35,20 +37,22 @@ pio run -d cam_node
 | `main_controller` | ESP32-S3-DevKitC-1，N16R8 | `esp32-s3-devkitc-1` |
 | `cam_node` | Freenove ESP32-S3-WROOM CAM，配 FAT32 TF 卡 | `freenove_esp32_s3_wroom` |
 
-两个工程分别烧录。先用 `pio device list` 确认端口。下面的示例假设每次只连接对应的一块开发板。多串口时，在上传命令末尾加 `--upload-port` 和实际端口名。
+两个工程分别烧录。先用 `pio device list` 确认每块板的端口。两块板同时接电脑时，分别填写实际端口，避免把主控固件写到摄像头上。
 
 ```sh
-# 连接主控板
-pio run -d main_controller -t upload
-# 换成视觉板
-pio run -d cam_node -t upload
+pio run -d main_controller -t upload --upload-port "<主控端口>"
+pio run -d cam_node -t upload --upload-port "<视觉板端口>"
 ```
 
 使用 VS Code 的 PlatformIO 扩展时，先在根目录生成配置，再打开对应的子工程。保留仓库目录结构，两端都需要读取根目录的配置文件。
 
 ## 第一次联调
 
-先断开执行器供电，只检查通信和传感器。主控建立 `MicroDominion` 热点，视觉板自动连接。手机或电脑加入同一热点后，打开 [主控控制台](http://192.168.4.1/)。接口使用局域网 HTTP，仅在可信网络内使用。
+先断开执行器供电。主控建立 `MicroDominion` 热点，运行 `cam_node` 的视觉板自动连接。板间使用 Wi-Fi，不需要另接 UART 信号线。两块板可以分别接电脑 USB 供电和调试。
+
+**电脑不切换 Wi-Fi 也能联调。** 在主控串口以 115200 波特率逐行发送 `status`、`cam ping` 和 `cam result`。确认 `cam.online`、`cam.camera_ok` 和 `cam.sd_ok` 后，发送一次 `test camera`，再用 `status` 核对 `test.camera_http_code` 为 200 且 `cam.photo_count` 增加。这个命令会在卡上新增照片。完整步骤见[双板通信实测](output/双板通信实测.md)。
+
+**使用网页时**，手机或电脑加入同一热点后，打开 [主控控制台](http://192.168.4.1/)。网页的「抓拍存卡」直接访问视觉板，主控串口的 `test camera` 则验证主控能否指挥视觉板。接口使用局域网 HTTP，仅在可信网络内使用。蓝牙控制尚未实现。
 
 | 检查项 | 观察方法 |
 | --- | --- |
