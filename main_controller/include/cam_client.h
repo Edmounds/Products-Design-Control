@@ -9,14 +9,31 @@ uint32_t camSerial, heartbeatAt, camBootId;
 std::atomic<uint32_t> camEpoch{0};
 bool camSeen;
 JsonDocument camStatus;
-bool cameraOnline() { return camSeen && millis()-heartbeatAt<35000; }
-int cameraHttp(const String &path,const char *body) {
+// Allow three missed five-second heartbeats, including scheduling jitter.
+bool cameraOnline() { return camSeen && millis()-heartbeatAt<16000; }
+int cameraHttp(const CamJob &job) {
   HTTPClient http;
   http.setConnectTimeout(1000);
   http.setTimeout(1500);
-  if (!http.begin(String("http://")+CAM_IP+path)) return -1;
-  if (body) http.addHeader("Content-Type","application/json");
-  const int code=body?http.POST(String(body)):http.GET();
+  http.setReuse(true);
+  if (!http.begin(String("http://")+CAM_IP+job.path)) return -1;
+  http.addHeader("Content-Type","application/json");
+  int code=http.POST(String(job.body));
+  const char *id=strstr(job.path,"&id=");
+  if (code==202 && id && !strncmp(job.path,"/api/capture?",13)) {
+    // Only poll the existing request, never replay the POST to recover a socket.
+    const String path=String("/api/capture?")+(id+1);
+    const uint32_t started=millis();
+    while (code==202 && job.epoch==camEpoch.load() && millis()-started<6000) {
+      const int size=http.getSize();
+      if (size<1 || size>512 || int(http.getString().length())!=size || !http.setURL(path)) break;
+      vTaskDelay(pdMS_TO_TICKS(millis()-started<300?200:100));
+      if (job.epoch!=camEpoch.load()) break;
+      code=http.GET();
+      if (code<0 && job.epoch==camEpoch.load()) code=http.GET();
+    }
+    if (code==202) code=-1;
+  }
   http.end();
   return code;
 }
@@ -24,18 +41,7 @@ void camTask(void *) {
   CamJob job;
   for (;;) {
     if (xQueueReceive(camControl,&job,0)!=pdTRUE && xQueueReceive(camJobs,&job,pdMS_TO_TICKS(30))!=pdTRUE) continue;
-    int code=-1;
-    if (job.epoch==camEpoch.load()) {
-      code=cameraHttp(job.path,job.body);
-      if (code==202 && !strncmp(job.path,"/api/capture?",13)) {
-        const String path=String("/api/capture?")+(strstr(job.path,"&id=")+1);
-        for (int i=0;i<30 && code==202 && job.epoch==camEpoch.load();++i) {
-          vTaskDelay(pdMS_TO_TICKS(200));
-          code=cameraHttp(path,nullptr);
-        }
-        if (code==202) code=-1;
-      }
-    }
+    const int code=job.epoch==camEpoch.load()?cameraHttp(job):-1;
     const CamResult result{job.id,code};
     xQueueSend(camResults,&result,pdMS_TO_TICKS(50));
   }

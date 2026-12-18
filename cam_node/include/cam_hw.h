@@ -91,6 +91,23 @@ static bool initCameraWithPreset(const CameraPins &p) {
 static bool initBoardCamera() {
   return cameraReady=initCameraWithPreset(CAMERA_PINS);
 }
+// The driver can label a queued frame with the new sensor size. Check the
+// JPEG start-of-frame marker before accepting it as a still or preview.
+static bool matchesJpeg(const camera_fb_t *fb,framesize_t size,size_t capacity) {
+  if (!fb || fb->format!=PIXFORMAT_JPEG || fb->len<12 || fb->len>capacity) return false;
+  const auto *p=fb->buf;
+  if (p[0]!=0xff || p[1]!=0xd8 || p[fb->len-2]!=0xff || p[fb->len-1]!=0xd9) return false;
+  for (size_t i=2;i+8<fb->len && p[i]==0xff;) {
+    const auto marker=p[i+1];
+    const size_t n=(p[i+2]<<8)|p[i+3];
+    if (n<2 || i+2+n>fb->len || marker==0xda) return false;
+    if (marker==0xc0 || marker==0xc2)
+      return n>=8 && ((p[i+5]<<8)|p[i+6])==resolution[size].height &&
+             ((p[i+7]<<8)|p[i+8])==resolution[size].width;
+    i+=2+n;
+  }
+  return false;
+}
 struct MutexGuard {
   SemaphoreHandle_t mutex;
   explicit MutexGuard(SemaphoreHandle_t m):mutex(m) { if (mutex) xSemaphoreTake(mutex,portMAX_DELAY); }

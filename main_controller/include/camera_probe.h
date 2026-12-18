@@ -46,25 +46,27 @@ bool simple(const String &name) {
   return true;
 }
 void readPreview(WiFiClient &stream,JsonDocument &out) {
-  stream.setTimeout(2);
   const uint32_t start=millis();
   uint32_t last=start, gap=0, frames=0, total=0, bad=0;
   uint8_t buf[1460];
   while (millis()-start<8000 && stream.connected()) {
-    int remaining=0;
-    bool boundary=false;
-    for (int n=0;n<8 && millis()-start<10000;n++) {
-      String line=stream.readStringUntil('\n');
-      line.trim();
-      if (line=="--md_mjpeg_boundary") boundary=true;
-      if (line.startsWith("Content-Length:")) remaining=line.substring(15).toInt();
-      if (boundary && !line.length()) break;
+    // Stream::timedRead spins between frames and can starve the idle task.
+    // Wait cooperatively for the MIME headers, then read the JPEG in blocks.
+    char header[192]{};
+    size_t used=0;
+    while (used+1<sizeof header && millis()-last<2500) {
+      const int c=stream.read();
+      if (c<0) { vTaskDelay(2); continue; }
+      header[used++]=char(c);
+      if (used>=4 && !memcmp(header+used-4,"\r\n\r\n",4)) break;
     }
-    if (!boundary || remaining<=0 || remaining>131072) { ++bad; break; }
+    const char *length=strstr(header,"Content-Length:");
+    int remaining=length?atoi(length+15):0;
+    if (!strstr(header,"--md_mjpeg_boundary") || remaining<=0 || remaining>131072) { ++bad; break; }
     JpegSink jpg;
-    while (remaining>0 && millis()-start<11000) {
-      const int n=stream.readBytes(buf,std::min(size_t(remaining),sizeof buf));
-      if (!n) break;
+    while (remaining>0 && millis()-last<3000) {
+      const int n=stream.read(buf,std::min(size_t(remaining),sizeof buf));
+      if (n<=0) { vTaskDelay(2); continue; }
       jpg.write(buf,n);
       remaining-=n;
     }
@@ -76,6 +78,7 @@ void readPreview(WiFiClient &stream,JsonDocument &out) {
     last=now;
     total+=jpg.count;
     ++frames;
+    vTaskDelay(1);
   }
   out["frames"]=frames; out["bad"]=bad; out["bytes"]=total;
   out["max_gap_ms"]=gap; out["stream_ms"]=millis()-start;

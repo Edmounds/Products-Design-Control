@@ -14,7 +14,7 @@
 | 节点 | 芯片 / 开发板 | 负责外设 |
 | :--- | :--- | :--- |
 | **主控节点** (`main_controller`) | `esp32-s3-devkitc-1` (N16R8) | 2× AHT20（雨林/沙漠）、2× JZ MOS（雨林/沙漠直流加热灯）、2× TB6600 + 42 步进电机（XY）、1× TB6612（3.3V 水泵）、1× 5V PWM 鼓风风扇驱动、1× 阀门/翻板投料舵机、1× MAX98357A 小紫板 + 4Ω 3W 震动喇叭 |
-| **视觉节点** (`cam_node`) | `freenove_esp32_s3_wroom` (N16R8 CAM) | OV2640/OV3660/OV5640 摄像头（复用 `cam_test` 自动识别预设）+ 32GB FAT32 TF 卡（SD_MMC 1-bit） |
+| **视觉节点** (`cam_node`) | `freenove_esp32_s3_wroom` (N16R8 CAM) | 固定 Freenove 引脚，本次实测 OV3660 + 32 GB TF 卡（SD_MMC 1-bit）。多组引脚探测仅用于独立的 `cam_test` |
 
 *(注：本版本不包含物理限位开关，无需继电器；小紫板喇叭用于低频震动效果。)*
 
@@ -80,15 +80,18 @@ TB6600 上电默认为失能。分别按实装驱动器测定 ENA 极性及输�
 │   │   ├── cam_client.h            # 与视觉节点的 HTTP 通信与心跳管理
 │   │   ├── arbiter.h               # 运动与执行器优先级仲裁（急停 > 手动/校准 > 自动）
 │   │   ├── web_server.h            # esp_http_server REST API + HTTP 状态轮询
-│   │   └── serial_cli.h            # USB 串口调试命令（与网页等价，方便无网台架测试）
+│   │   ├── camera_probe.h          # 只读网络测试，核对预览帧与相册中的 JPEG
+│   │   └── serial_cli.h            # 电脑通过 USB 串口下达命令
 │   └── src/
 │       └── main.cpp                # 双核初始化与主调度循环
 └── cam_node/                       # 视觉节点 ESP32-S3-CAM 固件工程
     ├── platformio.ini
     ├── include/
-    │   ├── cam_hw.h                # 摄像头初始化、互斥锁、抓拍与分辨率管理
-    │   ├── sd_store.h              # 32GB FAT32 TF 卡挂载、会话目录、分页列举、流式下载与删除
-    │   └── cam_server.h            # HTTP API + MJPEG 流（端口 80 控制/下载，端口 81 流）
+    │   ├── cam_hw.h                # 摄像头初始化、互斥锁与 JPEG 尺寸检查
+    │   ├── sd_store.h              # TF 卡挂载、目录索引和容量统计
+    │   ├── capture.h               # 抓拍、定时摄影与文件写入
+    │   ├── mjpeg.h                 # 端口 81 提供 MJPEG 流
+    │   └── cam_server.h            # 端口 80 提供控制接口，端口 82 提供相册接口
     └── src/
         └── main.cpp                # 自动连接主控 AP + 定时向主控上报 IP + 独立延时定时器
 ```
@@ -117,9 +120,25 @@ TB6600 上电默认为失能。分别按实装驱动器测定 ENA 极性及输�
   * 手机连上 `MicroDominion` 后，浏览器打开 `http://192.168.4.1` 即可进入控制台。
 * **视觉节点（STA 模式）**：
   * 开机自动连接 `MicroDominion`，配置**静态 STA IP `192.168.4.10`**（网关 `192.168.4.1`），避免 DHCP 分配漂移；断线每 5 秒自动重连。
-  * 连接后定期向主控发心跳，抓拍完成后提前上报。接口为 `POST http://192.168.4.1/api/cam/heartbeat`（携带 `ip`, `sd_ok`, `sd_free_mb`, `photo_count`, `sensor`, `timelapse_active`）。
+  * 接入后向主控发送 `POST http://192.168.4.1/api/cam/heartbeat`。空闲时约每 5 秒一次，抓拍完成或定时状态改变后提前上报，失败约 1 秒后重试。主控校验相机源地址和报文中的 IP，兼容 IPv4 映射的 IPv6 地址。
+  * 主控的 `cam.heartbeat_age_ms` 记录距最近一次心跳的毫秒数，达到 16 秒判离线。诊断时同时核对 `cam.online` 和卡、相机的状态，失联时上次快照可能仍有旧值。
 * **手机网页直连摄像头视频流与下载**：
-  * 手机与摄像头同在 `192.168.4.0/24` 网段下。实时预览 `<img>` 直接指向 `http://192.168.4.10:81/stream`，历史照片浏览与下载直接请求 `http://192.168.4.10:82/api/sd/...`（摄像头端全部接口开启 `Access-Control-Allow-Origin: *`），**零主控带宽占用**。
+  * 手机与摄像头同在 `192.168.4.0/24` 网段下。预览直接请求 `http://192.168.4.10:81/stream`，相册请求 `http://192.168.4.10:82/api/sd/...`。主控应用无需中转图像，无线流量仍经过主控热点。
+  * 工作台也可由电脑通过 USB 串口下令，主控通过 Wi-Fi 向视觉板发请求。板间无需另接 UART。见[双板通信实测及复测命令](output/双板通信实测.md)。
+
+<a id="mobile-link"></a>
+
+### 4.2 手机 App 通信方案评估
+
+当前可用的是局域网网页和 HTTP 接口。下表记录下一阶段的建议，尚未开发或实测原生 App 和 BLE 服务。
+
+| 使用场景 | 建议 | 手机是否需要切换网络 |
+| --- | --- | --- |
+| 看状态、发送控制指令、触发抓拍并确认存卡 | 手机通过 BLE 连主控，主控继续经 Wi-Fi 控制视觉板 | 日常控制不需要切换热点 |
+| 无路由器时看实时画面、批量下载原图 | 保留主控热点和视觉板现有的 MJPEG、相册接口 | 看图时接入设备热点 |
+| 现场有允许设备互访的路由器 | 用 BLE 配网，让两板接入同一局域网。需先改造固定 IP、设备发现、心跳来源校验和访问授权 | 手机在同一局域网时可直接看图 |
+
+ESP32-S3 支持低功耗蓝牙。视频和原图建议继续使用 Wi-Fi，以便在预览和下载期间保持控制及时响应。实施前应在有人连接主控热点、同时预览和抓拍的条件下测 BLE 延迟、断连恢复与功耗。乐鑫将 SoftAP 有客户端接入时与 BLE 并发的性能稳定性标为 C1，不能沿用本次纯 Wi-Fi 实测数据。参见[蓝牙能力](https://docs.espressif.com/projects/esp-idf/zh_CN/stable/esp32s3/api-guides/bt-architecture/overview.html)、[吞吐量说明](https://docs.espressif.com/projects/esp-faq/zh_CN/latest/software-framework/bt/ble.html)与[射频共存表](https://docs.espressif.com/projects/esp-idf/zh_CN/stable/esp32s3/api-guides/coexist.html)。
 
 ---
 
@@ -131,7 +150,8 @@ TB6600 上电默认为失能。分别按实装驱动器测定 ENA 极性及输�
    * `x_steps_per_mm = 80.0`，`y_steps_per_mm = 80.0`（初始参考值，待实测校准）
    * `x_invert_dir = false`，`y_invert_dir = false`（网页一键反向，免拆线）
    * `max_speed_mm_s = 60.0`，`accel_mm_s2 = 200.0`
-   * `ena_active_low = false`（兼容不同 TB6600 共阴极使能极性，上电失能，操作员确认锁紧或归零后使能）
+   * `ena_active_low = false` 表示保留各轴编译配置。当前 `X_ENA_ACTIVE_LOW=1`、`Y_ENA_ACTIVE_LOW=1`，初始化后 GPIO11 和 GPIO14 均为高电平释放、低电平锁紧。将这个全局选项改为 `true` 会同时反转两轴。
+   * 在 `/api/status` 的 `motion` 中核对 `x_ena_active_low` 和 `y_ena_active_low`，当前配置应均为 `true`。这两项反映控制逻辑，驱动器实际锁轴状态仍需现场核对。
 2. **手动归零流程**：
    * 用户点击网页「释放电机（解锁手推）」→ 拉起/释放 ENA 使步进电机断励磁 → 手动推工具头到铝型材固定原点角 → 点击「锁紧并设为原点 `(0, 0)`」→ 固件将当前位置置零、标记 `homed = true`。
    * 提供「一键回原点 `(0, 0)`」按钮，关机前停回原点，下次通电点击「已在原点，直接确认归零」即可免手推。
@@ -220,10 +240,13 @@ JSON API、MJPEG 与相册均保留 `Access-Control-Allow-Origin: *`。控制台
 * `GET :81/stream` — MJPEG 实时预览流
 * `GET /api/status` — 摄像头、传感器型号、TF 卡总容量/剩余容量、当前会话与张数
 * `POST /api/capture?session=s_0001&tag=manual` — 入队拍摄，使用返回的 `id` 通过 `GET /api/capture?id=...` 查询文件、实际尺寸与状态
-* `POST /api/timelapse` — `{ "active": true, "interval_s": 60, "framesize": 13 }`（原地独立定时拍控制）
+* `POST /api/timelapse` — 视觉板的定时控制接口。双板联机时通过主控 `POST /api/timelapse/config` 配置 `mode=stationary`，否则空闲主控收到心跳时可能停止单独开启的拍摄。
+
+相册接口直接使用 `http://192.168.4.10:82`。端口 80 的相册 GET 和 DELETE 请求会以 HTTP 307 重定向。下面的会话和文件名需要替换为卡上的实际名称。
+
 * `GET /api/sd/sessions` — 分页列出会话及已索引的照片数量
 * `GET /api/sd/list?session=s_0001&page=1&limit=20` — 分页列出照片文件名与字节数
-* `GET /api/sd/file?path=/timelapse/s_0001/00001.jpg` — 流式预览或下载原图（带 `?download=1` 时加 `Content-Disposition: attachment`）
+* `GET /api/sd/file?path=/timelapse/s_0001/00001.jpg` — 读取原图。追加 `&thumb=1` 读取缩略图，追加 `&download=1` 以附件形式下载
 * `DELETE /api/sd/file?path=...` — 删除单张照片或整个会话目录
 
 ---
