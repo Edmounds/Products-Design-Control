@@ -1,0 +1,8 @@
+/*
+ESP32                                                          MAX98357
+D22                       ->                                     DIN
+D15                       ->                                     LRC
+D14                       ->                                     BCLK
+VIN                       ->                                     VIN
+GND                       ->                                     GND
+*/

@@ -1,0 +1,258 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>微观纪元</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#101819;color:#eef7f4}body{margin:0}header{position:sticky;top:0;z-index:2;background:#182728;padding:.7rem max(1rem,calc((100vw - 800px)/2));border-bottom:1px solid #426260}#xy{font-size:1.45rem;font-weight:700}#condition{font-size:.88rem;color:#bfd7ce}main,nav{max-width:800px;margin:auto;padding:.75rem}button,input,select,a.action{font:inherit;color:inherit;padding:.65rem;border:1px solid #54847d;border-radius:.45rem;background:#233937;box-sizing:border-box;min-height:44px}button,a.action{cursor:pointer}button[aria-selected=true]{background:#337565}button.danger{background:#a52232;border-color:#fc7180;float:right}nav,.row{display:flex;flex-wrap:wrap;gap:.45rem}fieldset{border:1px solid #426260;border-radius:.65rem;margin:0 0 1rem;padding:.65rem}label{display:inline-flex;align-items:center;gap:.4rem;margin:.25rem;flex-wrap:wrap}input[type=number]{width:7em}input[type=checkbox]{width:1.2em}img{max-width:100%;height:auto}#photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.65rem}#photos img{width:100%;aspect-ratio:4/3;object-fit:cover}output{display:block;min-height:1.2em;color:#ffd99a}dialog{max-width:90vw}dialog img{max-height:75vh;object-fit:contain}
+</style></head><body>
+<header><button class="danger" id="stop">急停</button><button id="resetStop" hidden>解除急停</button><div id="xy">X — mm · Y — mm</div><div id="condition">连接中</div><div id="env"></div><output id="feedback" aria-live="polite"></output></header>
+<nav role="tablist" id="tabs"></nav><main>
+<section id="tests"><div id="testCards"></div></section>
+<section id="motion" hidden>
+<fieldset><legend>点动与目标坐标</legend><label>步长 <select id="stride"><option>1</option><option>10</option><option>50</option></select> mm</label><div class="row"><button data-jog="0,1">↑ Y+</button><button data-jog="-1,0">← X−</button><button data-jog="1,0">→ X+</button><button data-jog="0,-1">↓ Y−</button></div><div id="target"></div><button id="go">移动到目标</button> <button id="home">回原点</button></fieldset>
+<fieldset><legend>手动归零</legend><p>释放电机后，将工具头推到固定原点。也可在工具头已在固定原点时直接确认归零。</p><button id="unlock">释放电机（手推）</button> <button id="lockAxes">锁紧电机</button> <button id="origin">锁紧并设为原点</button></fieldset>
+<fieldset><legend>校准步数与行程</legend><button id="beginCal">开始限程校准</button> <output id="calStatus"></output><div id="limitRecovery" hidden></div><div id="axes"></div></fieldset>
+<fieldset><legend>三区边界</legend><div id="edges"></div><button id="saveEdges">保存边界</button> <button data-edge="rain_x_max">当前 X 设为雨林右边界</button> <button data-edge="desert_x_min">当前 X 设为沙漠左边界</button></fieldset>
+</section>
+<section id="manual" hidden><fieldset><legend>灯、风扇与水泵</legend><div id="sliders"></div><div class="row"><button data-pulse="1">喷水 1 秒</button><button data-pulse="3">喷水 3 秒</button><button data-pulse="5">喷水 5 秒</button><button data-pulse="0">停泵</button></div></fieldset><fieldset><legend>投料舵机</legend><div id="servo"></div><div id="feeder"></div><button id="saveFeeder">保存开合参数</button> <button id="feed">一键投料</button></fieldset>
+<fieldset><legend>震动喇叭</legend>
+<label>模式 <select id="vibrationMode"><option value="continuous">连续</option><option value="pulse">脉冲</option><option value="sweep">扫频</option></select></label>
+<div id="vibrationFields"></div><div class="row"><button id="vibrationStart" disabled>定时启动</button><button id="vibrationStop" disabled>停止</button></div>
+<output id="vibrationStatus"></output></fieldset></section>
+<section id="climate" hidden><fieldset><legend>自动控温与加湿</legend><div id="climateFields"></div><div id="spray"></div><div id="desertSpray"></div><button id="saveClimate">保存并应用</button><output id="humidityBudget"></output></fieldset></section>
+<section id="camera" hidden><fieldset><legend>摄像头</legend><div id="camStatus"></div><button id="preview">开启实时预览</button> <button id="capture">抓拍存卡</button><div><img id="stream" alt="摄像头预览" hidden></div></fieldset>
+<fieldset><legend>延时摄影</legend><label>模式 <select id="lapseMode"><option value="patrol">定点巡检</option><option value="stationary">原地定时</option></select></label><label>分辨率 <select id="frame"><option value="13">UXGA</option><option value="14">FHD</option></select></label><div id="lapseFields"></div><div id="views"></div><button id="startLapse">启动</button> <button id="stopLapse">停止</button><div id="lapseStatus"></div></fieldset>
+<fieldset><legend>TF 卡相册</legend><button id="sessions">刷新会话</button> <button id="sessionPrev">上一批会话</button> <button id="sessionNext">下一批会话</button> <select id="album" aria-label="会话"></select> <button id="deleteAlbum">删除会话</button><div id="photos"></div><div class="row"><button id="prev">上一页</button><span id="pageText"></span><button id="next">下一页</button></div></fieldset>
+<dialog id="photoDialog"><form method="dialog"><button>关闭预览</button></form><img id="largePhoto" alt="照片原图"></dialog></section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), endpoints='/api/', cam='http://192.168.4.10';
+const albumApi=cam+':82';
+const tabs={tests:'单元测试',motion:'XY 运动与校准',manual:'手动执行器',climate:'自动温湿度',camera:'摄像头与延时摄影'};
+let state={}, fieldsReady=false, page=1, more=false, sessionPage=1, sessionMore=false, preview=false;
+const climateDirty=new Map();
+let editRevision=0;
+function message(m){$('feedback').textContent=m}
+function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n}
+function button(text,fn){const b=node('button',text);b.onclick=()=>Promise.resolve().then(fn).catch(e=>message(e.message));return b}
+function bind(id,fn){$(id).onclick=()=>Promise.resolve().then(fn).catch(e=>message(e.message))}
+async function request(path,body,method=body===undefined?'GET':'POST'){
+ const response=await fetch(path,{method,...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
+ const data=await response.json();if(!response.ok||data.ok===false)throw Error(data.error||'HTTP '+response.status);return data;
+}
+async function send(path,body={}){
+ const r=await request(endpoints+path,body);if(!r.queued){message('已完成');return r}
+ message('已提交 · 等待主控确认');
+ for(let attempt=0;attempt<50;attempt++){
+  const result=await request(endpoints+'command?id='+r.command_id);
+  if(result.state!=='queued'){
+   await refresh().catch(()=>{});
+   if(result.state==='failed')throw Error(result.error+(result.detail?' · '+JSON.stringify(result.detail):''));
+   message('已应用');return result;
+  }
+  await new Promise(resolve=>setTimeout(resolve,200));
+ }
+ throw Error('主控仍在处理 · 查询编号 '+r.command_id);
+}
+function field(parent,id,title,type='number',value=0,min,max){
+ const label=node('label',title+' '), input=node('input');input.id=id;input.type=type;
+ if(type==='number')input.step='any';
+ if(min!==undefined)input.min=min;if(max!==undefined)input.max=max;
+ if(type==='checkbox')input.checked=Boolean(value);else input.value=value;
+ label.append(input);$(parent).append(label);return input;
+}
+const num=id=>$(id).valueAsNumber, checked=id=>$(id).checked;
+function fields(parent,defs){for(const [id,text,v] of defs)field(parent,id,text,typeof v==='boolean'?'checkbox':'number',v)}
+function collect(defs){return Object.fromEntries(defs.map(([id,,v])=>[id,typeof v==='boolean'?checked(id):num(id)]))}
+for(const [id,label] of Object.entries(tabs)){
+ const b=button(label,()=>{for(const key in tabs){$(key).hidden=key!==id;$(key+'Tab').setAttribute('aria-selected',key===id)}if(id!=='camera'&&preview)togglePreview()});
+ b.id=id+'Tab';b.setAttribute('role','tab');b.setAttribute('aria-controls',id);b.setAttribute('aria-selected',id==='tests');$('tabs').append(b);$(id).setAttribute('role','tabpanel');
+}
+const devices={rain_aht:'雨林 AHT20 · I2C0',desert_aht:'沙漠 AHT20 · I2C1',lamp_rain:'雨林灯 · 30% / 3 秒',lamp_desert:'沙漠灯 · 30% / 3 秒',pump:'水泵 · 50% 指令 / 2 秒',fan:'风扇 · 50% / 3 秒',servo:'舵机 · 开合一次',vibration:'震动喇叭',x:'X 轴 · 200 步',y:'Y 轴 · 200 步',camera:'摄像头心跳与 TF 写卡'};
+for(const [device,label] of Object.entries(devices)){
+ const card=node('fieldset');card.append(node('legend',label));const reading=node('output');reading.id='read_'+device;card.append(reading);
+ const run=button(device==='x'||device==='y'?'+200 步':device==='vibration'?'3 秒脉冲自检':'运行测试',()=>send('test/run',{device}));
+ if(device==='vibration'){run.id='vibrationTest';run.disabled=true}
+ card.append(run);
+ if(device==='x'||device==='y')card.append(button('−200 步',()=>send('test/run',{device,negative:true})));
+ const mark=node('select');mark.setAttribute('aria-label',label+' 人工验收');for(const v of ['待验收','PASS','FAIL'])mark.append(new Option(v));mark.value=localStorage.getItem('test_'+device)||'待验收';mark.onchange=()=>localStorage.setItem('test_'+device,mark.value);card.append(mark);$('testCards').append(card);
+}
+const move=(x,y,relative=false)=>send('motion/move',{x,y,relative});
+document.querySelectorAll('[data-jog]').forEach(b=>b.onclick=()=>{const [x,y]=b.dataset.jog.split(',').map(Number);move(x*+$('stride').value,y*+$('stride').value,true).catch(e=>message(e.message))});
+fields('target',[['targetX','X mm',0],['targetY','Y mm',0]]);
+bind('go',()=>move(num('targetX'),num('targetY')));bind('home',()=>move(0,0));
+bind('beginCal',()=>{if(confirm('校准允许单次最多 1000 步，累计最多 5000 步。确认留足机械空间？'))return send('motion/calibration_session',{confirmed:true})});
+for(const axis of ['x','y'])for(const direction of [-1,1]){
+ const b=button(axis.toUpperCase()+(direction<0?'−':'+')+' 限位退出',()=>{
+  if(confirm('确认该方向可让滑台离开限位？'))return send('motion/exit_limit',{axis,direction,confirmed:true,generation:state.estop_generation});
+ });
+ b.dataset.axis=axis;$('limitRecovery').append(b);
+}
+bind('unlock',()=>send('motion/enable',{enabled:false}));bind('lockAxes',()=>send('motion/enable',{enabled:true}));bind('origin',()=>send('motion/set_origin'));
+for(const axis of ['x','y']){
+ const row=node('fieldset');row.id=axis+'cal';row.append(node('legend',axis.toUpperCase()+' 轴'));$('axes').append(row);
+ const steps=field(row.id,axis+'steps','步数','number',1000), measured=field(row.id,axis+'mm','实测 mm','number',12.5);
+ const step=n=>{if(!Number.isInteger(n)||!n||Math.abs(n)>1000)throw Error('请输入 1 至 1000 的有符号整数步数');steps.value=n;return send('motion/step',{axis,steps:n})};
+ for(const n of [-1000,-500,-100,100,500,1000])row.append(button(String(n),()=>step(n)));
+ row.append(button('执行步数',()=>step(steps.valueAsNumber)),button('计算并保存 steps/mm',()=>{
+  if(!Number.isInteger(steps.valueAsNumber)||!steps.valueAsNumber||!(measured.valueAsNumber>0))throw Error('请填写步数和实测距离');
+  return send('motion/calibrate',{axis,steps:steps.valueAsNumber,measured_mm:measured.valueAsNumber});
+ }));
+ const inv=field(row.id,axis+'inv','反转方向','checkbox',false);
+ inv.onchange=()=>send('motion/calibrate',{invert_dir:{[axis]:inv.checked}}).catch(e=>message(e.message));
+ row.append(button('设当前为行程上限',()=>send('motion/calibrate',{set_max:axis})));const out=node('output');out.id=axis+'scale';row.append(out);
+}
+const edgeDefs=[['rain_x_max','雨林右边界 mm',230],['desert_x_min','沙漠左边界 mm',470]];
+fields('edges',edgeDefs);bind('saveEdges',async()=>{await send('zones/config',collect(edgeDefs));for(const [id] of edgeDefs){$(id).value=state.zones[id];$(id).dataset.saved=state.zones[id]}});
+document.querySelectorAll('[data-edge]').forEach(b=>b.onclick=()=>send('zones/config',{set_from_current:b.dataset.edge}).then(()=>{$(b.dataset.edge).value=state.zones[b.dataset.edge];$(b.dataset.edge).dataset.saved=state.zones[b.dataset.edge]}).catch(e=>message(e.message)));
+for(const [key,title,max] of [['lamp_rain','雨林灯 %',100],['lamp_desert','沙漠灯 %',100],['fan','风扇 %',100],['pump_pct','水泵物理上限 %',65],['servo_deg','舵机角度',180]]){
+ const f=field(key==='servo_deg'?'servo':'sliders',key,title,'range',key==='pump_pct'?40:0,0,max);
+ const val=node('span',f.value);f.parentNode.append(val);f.oninput=()=>val.textContent=f.value;
+ if(key!=='pump_pct')f.onchange=()=>send('actuators',{[key]:num(key)}).catch(e=>message(e.message));
+}
+document.querySelectorAll('[data-pulse]').forEach(b=>b.onclick=()=>send('actuators',{pump_pct:b.dataset.pulse==='0'?0:num('pump_pct')/Math.max(state.actuators?.pump_max_pct??65,1)*100,...(b.dataset.pulse==='0'?{}:{pump_sec:+b.dataset.pulse})}).catch(e=>message(e.message)));
+const feederDefs=[['servo_close_deg','关闭角',0],['servo_open_deg','打开角',60],['servo_open_ms','打开时长 ms',500]];
+fields('feeder',feederDefs);bind('saveFeeder',()=>send('feeder/config',collect(feederDefs)));bind('feed',()=>send('feeder/dispense'));
+for(const [id,title,value,min,max] of [['vibrationHz','频率 Hz',150,30,500],['vibrationPct','幅度 %',75,5,90]]){
+ const slider=field('vibrationFields',id,title,'range',value,min,max);
+ const display=node('span',slider.value);
+ slider.parentNode.append(display);slider.oninput=()=>display.textContent=slider.value;
+}
+const vibrationTime=field('vibrationFields','vibrationTime','定时秒数（0 使用 30 秒）','number',30,0,30);
+bind('vibrationStart',()=>{
+ if(!vibrationTime.reportValidity()||!Number.isFinite(num('vibrationTime')))return;
+ return send('vibration',{active:true,mode:$('vibrationMode').value,frequency_hz:num('vibrationHz'),
+  amplitude_pct:num('vibrationPct'),duration_s:num('vibrationTime')});
+});
+bind('vibrationStop',()=>send('vibration',{active:false}));
+const climateDefs=[['auto_temp','自动控温',false],['auto_rh','自动加湿',false],['rain_auto_rh','雨林加湿',true],['desert_auto_rh','沙漠加湿',false],['rain_t','雨林 °C',25],['desert_t','沙漠 °C',30],['rain_rh','雨林 RH %',70],['desert_rh','沙漠 RH %',35],['hyst','湿度回差 %',3],['pulse_sec','喷水秒数',3],['cooldown_s','冷却秒数',120],['per_hour','每小时上限',5],['per_day','每日上限',20]];
+fields('climateFields',climateDefs);
+function markClimate(id){climateDirty.set(id,++editRevision)}
+for(const [id] of climateDefs)$(id).addEventListener('input',()=>markClimate(id));
+function pointEditor(id,title,limit,initial,edited=()=>{}){
+ const parent=$(id);parent.append(node('h3',title));const list=node('div');parent.append(list);
+ function add(p={x:0,y:0}){if(list.children.length>=limit){message('坐标点数量已达上限');return}const row=node('div');
+  for(const axis of ['x','y']){const l=node('label',axis.toUpperCase()+' mm '),i=node('input');i.type='number';i.step='any';i.value=p[axis];i.addEventListener('input',edited);l.append(i);row.append(l)}
+  row.append(button('移除',()=>{if(list.children.length>1){row.remove();edited()}}));list.append(row);
+ }
+ parent.append(button('添加坐标',()=>{add();edited()}),button('添加当前 XY',()=>{if(!state.motion?.homed)throw Error('请先归零');add(state.motion);edited()}));add(initial);
+ return {get:()=>Array.from(list.children,r=>{const [x,y]=r.querySelectorAll('input');return {x:x.valueAsNumber,y:y.valueAsNumber}}),set:pts=>{if(pts?.length){list.replaceChildren();pts.forEach(add)}}};
+}
+const spray=pointEditor('spray','雨林喷水点',3,{x:150,y:175},()=>markClimate('spray_points'));
+const desert=pointEditor('desertSpray','沙漠喷水点',3,{x:550,y:175},()=>markClimate('desert_points'));
+let climatePoints={};
+bind('saveClimate',async()=>{
+ const edits=new Map(climateDirty), values={...collect(climateDefs),spray_points:spray.get(),desert_points:desert.get()};
+ const changed=Object.fromEntries(Array.from(edits.keys(),key=>[key,values[key]]));
+ if(!Object.keys(changed).length)return;
+ await send('climate/config',changed);
+ for(const [key,revision] of edits)if(climateDirty.get(key)===revision)climateDirty.delete(key);
+ climatePoints={};
+ await refresh();
+});
+const lapseDefs=[['interval_s','间隔秒数',300],['settle_ms','停稳毫秒',800]];
+fields('lapseFields',lapseDefs);const views=pointEditor('views','巡检观测点',4,{x:150,y:175});
+bind('startLapse',()=>send('timelapse/config',{...collect(lapseDefs),active:true,mode:$('lapseMode').value,framesize:+$('frame').value,points:views.get()}));
+bind('stopLapse',()=>send('timelapse/config',{active:false}));
+function togglePreview(){preview=!preview;$('stream').hidden=!preview;$('preview').textContent=preview?'关闭实时预览':'开启实时预览';if(preview)$('stream').src=cam+':81'+'/stream';else $('stream').removeAttribute('src')}
+bind('preview',togglePreview);
+bind('capture',async()=>{
+ const id='ui_'+Array.from(crypto.getRandomValues(new Uint32Array(2)),n=>n.toString(16).padStart(8,'0')).join('');
+ let p=await request(cam+'/api/capture?'+new URLSearchParams({session:'manual',tag:'manual',framesize:$('frame').value,id}),{});
+ for(let i=0;p.state==='queued'&&i<45;i++){
+  await new Promise(resolve=>setTimeout(resolve,250));
+  p=await request(cam+'/api/capture?id='+id);
+ }
+ if(p.state==='queued')throw Error('镜头仍在抓拍 · 查询编号 '+id);
+ message('已存卡 · '+p.width+' × '+p.height+' · '+p.file);await sessions();
+});
+const fileUrl=(path,option={})=>albumApi+'/api/sd/file?'+new URLSearchParams({path,...option});
+async function sessions(){
+ const previous=$('album').value,d=await request(albumApi+'/api/sd/sessions?'+new URLSearchParams({page:sessionPage,limit:20}));
+ sessionMore=d.more;$('sessionPrev').disabled=sessionPage<=1;$('sessionNext').disabled=!sessionMore;
+ $('album').replaceChildren(...d.sessions.map(s=>new Option(s.name+(s.count===undefined?'':' · '+s.count+' 张'),s.name)));
+ if(d.sessions.some(s=>s.name===previous))$('album').value=previous;
+ page=1;await list();
+}
+async function list(){
+ const album=$('album').value;$('photos').replaceChildren();more=false;
+ if(album){const d=await request(albumApi+'/api/sd/list?'+new URLSearchParams({session:album,page,limit:20}));more=d.more;
+ for(const p of d.photos){
+  const path='/timelapse/'+album+'/'+p.name, card=node('div');
+  const open=()=>{$('largePhoto').src=fileUrl(path);$('photoDialog').showModal()};
+  if(p.thumbnail){const img=node('img');img.loading='lazy';img.src=fileUrl(path,{thumb:1});img.alt=p.name;img.onclick=open;card.append(img)}
+  else card.append(button('查看原图',open));
+  const a=node('a','下载');a.className='action';a.href=fileUrl(path,{download:1});
+  card.append(node('div',p.name),a,button('删除',async()=>{if(confirm('删除 '+p.name+'？')){await request(fileUrl(path),undefined,'DELETE');await list()}}));$('photos').append(card);
+ }
+ }
+ $('pageText').textContent='第 '+page+' 页';$('prev').disabled=page<=1;$('next').disabled=!more;
+}
+bind('sessions',()=>{sessionPage=1;return sessions()});
+bind('sessionPrev',()=>{if(sessionPage>1){--sessionPage;return sessions()}});
+bind('sessionNext',()=>{if(sessionMore){++sessionPage;return sessions()}});$('album').onchange=()=>{page=1;list().catch(e=>message(e.message))};
+bind('prev',()=>{if(page>1){--page;return list()}});bind('next',()=>{if(more){++page;return list()}});
+bind('deleteAlbum',async()=>{const album=$('album').value;if(album&&confirm('删除整个会话 '+album+'？')){await request(fileUrl('/timelapse/'+album),undefined,'DELETE');await sessions()}});
+bind('stop',()=>send('estop',{active:true}));
+bind('resetStop',()=>{
+ const generation=state.estop_generation;
+ if(confirm('解除急停后需重新确认原点。继续？'))return send('estop',{active:false,confirmed:true,generation});
+});
+const fmt=n=>Number.isFinite(n)?n.toFixed(1):'—', sensor=s=>s?.ok?fmt(s.temp)+' °C · '+fmt(s.rh)+'%':'离线';
+function apply(s){
+ if(!s.motion)return;state=s;const {motion:m,sensors,cam:c}=s;
+ $('xy').textContent='X '+fmt(m.x)+' mm · Y '+fmt(m.y)+' mm';
+ $('condition').textContent=({RAINFOREST:'雨林',RIVER:'河流',DESERT:'沙漠',UNKNOWN:'区域未确认'}[m.zone]||m.zone)+' · '+(m.homed?'已归零':'待归零')+' · '+(m.moving?'运动中':'静止')+' · '+s.mode+(s.startup_fault?' · '+s.startup_fault:'');
+ $('env').textContent='雨林 '+sensor(sensors.rain)+' | 沙漠 '+sensor(sensors.desert)+' | 摄像头 '+(c.online?'在线':'离线');
+ $('resetStop').hidden=!s.estop;
+ $('resetStop').disabled=m.limit_x||m.limit_y||m.moving||m.enabled;
+ $('calStatus').textContent=m.calibration_remaining?'剩余 '+m.calibration_remaining+' 步':'校准未开启';
+ $('limitRecovery').hidden=!s.estop||(!m.limit_x&&!m.limit_y);
+ for(const b of $('limitRecovery').children)b.disabled=!m['limit_'+b.dataset.axis]||m.moving||m.enabled;
+ $('humidityBudget').textContent=s.climate.budget_ready?'':'启动后等待 24 小时恢复自动喷水额度';
+ for(const [id,,v] of climateDefs)if(!climateDirty.has(id)){
+  if(typeof v==='boolean')$(id).checked=s.climate[id];else $(id).value=s.climate[id];
+ }
+ for(const [id,editor] of [['spray_points',spray],['desert_points',desert]])if(!climateDirty.has(id)){
+  const signature=JSON.stringify(s.climate[id]);
+  if(climatePoints[id]!==signature){editor.set(s.climate[id]);climatePoints[id]=signature}
+ }
+ $('read_rain_aht').textContent=sensor(sensors.rain)+' '+(sensors.rain.fault||'');
+ $('read_desert_aht').textContent=sensor(sensors.desert)+' '+(sensors.desert.fault||'');
+ for(const key of ['lamp_rain','lamp_desert','fan','pump'])$('read_'+key).textContent=fmt(s.actuators[key])+'%';
+ $('read_servo').textContent=fmt(s.actuators.servo_deg)+'°';
+ const vib=s.vibration;
+ const vibrationLocked=s.estop||!vib?.ready;
+ for(const id of ['vibrationStart','vibrationTest','vibrationStop'])$(id).disabled=vibrationLocked;
+ const modes={off:'已停止',continuous:'连续',pulse:'脉冲',sweep:'扫频'};
+ const vibStatus=!vib?.ready?'I2S 不可用':s.estop?'急停已静音':
+  vib.active?modes[vib.mode]+' · '+fmt(vib.frequency_hz)+' Hz · '+fmt(vib.amplitude_pct)+'% · 剩余 '+fmt(vib.remaining_ms/1000)+' 秒':modes.off;
+ $('vibrationStatus').textContent=$('read_vibration').textContent=vibStatus;
+ for(const a of ['x','y']){$('read_'+a).textContent=fmt(m[a])+' mm';$(a+'scale').textContent=fmt(m[a+'_steps_per_mm'])+' steps/mm · 行程 '+fmt(m[a+'_max'])+' mm'}
+ $('read_camera').textContent=(c.online?'在线':'离线')+' · '+(c.sd_ok?'TF 已挂载':'TF 不可用')+(s.test.camera_pending?' · 正在写卡':s.test.camera_http_code?' · 写卡 HTTP '+s.test.camera_http_code:'');
+ $('camStatus').textContent=(c.sensor||'—')+' · TF 剩余 '+(c.sd_free_mb??'—')+' MB';
+ const lapseLabels={unknown:'等待视觉节点状态',starting:'等待视觉节点启动确认',stopping:'等待视觉节点停止确认',running:'已确认运行',stopped:'已确认停止',start_failed:'远端启动失败 · 正在重试',stop_failed:'远端停止失败 · 正在重试'};
+ $('lapseStatus').textContent=(lapseLabels[s.timelapse.remote_state]||'—')+' · 已拍 '+s.timelapse.shots+' 张'+(s.timelapse.http_code>=400?' · HTTP '+s.timelapse.http_code:'');
+ const sizes={9:'SVGA 800 × 600',13:'UXGA 1600 × 1200',14:'FHD 1920 × 1080'};
+ for(const [frame,actual] of [[13,c.capture_uxga_delivered],[14,c.capture_fhd_delivered]]){
+  const option=$('frame').querySelector('option[value="'+frame+'"]');
+  option.textContent=sizes[frame]+(actual&&actual!==frame?' → '+sizes[actual]:'');
+ }
+ if(c.preview_ok===false)$('camStatus').textContent+=' · 预览不可用';
+ if(c.startup_fault)$('camStatus').textContent+=' · '+c.startup_fault;
+ const pumpSlider=$('pump_pct');pumpSlider.max=s.actuators.pump_max_pct;if(+pumpSlider.value>+pumpSlider.max)pumpSlider.value=pumpSlider.max;pumpSlider.nextSibling.textContent=pumpSlider.value;
+ for(const [id] of edgeDefs)if(document.activeElement!==$(id)&&($(id).value==$(id).dataset.saved||!fieldsReady)){$(id).value=s.zones[id];$(id).dataset.saved=s.zones[id]}
+ if(!fieldsReady){
+  for(const [defs,data] of [[feederDefs,s.feeder],[lapseDefs,s.timelapse]])for(const [id,,v] of defs){if(typeof v==='boolean')$(id).checked=data[id];else $(id).value=data[id]}
+  for(const a of ['x','y'])$(a+'inv').checked=m[a+'_invert_dir'];
+  views.set(s.timelapse.points);
+  $('lapseMode').value=s.timelapse.mode;$('frame').value=s.timelapse.framesize;
+  fieldsReady=true;
+ }
+}
+let refreshed=0, appliedRefresh=0;
+async function refresh(){const sequence=++refreshed,s=await request(endpoints+'status');if(sequence>appliedRefresh){appliedRefresh=sequence;apply(s)}}
+async function poll(){
+ try{await refresh()}catch{$('condition').textContent='主控连接中断 · 坐标为最后一次读数'}
+ setTimeout(poll,500);
+}
+poll();
+</script></body></html>

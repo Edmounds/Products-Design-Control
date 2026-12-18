@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32-S3-CAM Wi-Fi 图传</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 1020px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--err); }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    input, select, button {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      background: #0f172a;
+      color: var(--text);
+    }
+    input[type="text"], input[type="password"] {
+      min-width: 160px;
+    }
+    button {
+      cursor: pointer;
+      background: #0284c7;
+      border-color: #0284c7;
+      font-weight: 500;
+    }
+    button:hover { filter: brightness(1.1); }
+    button.secondary {
+      background: #334155;
+      border-color: #475569;
+    }
+    button.danger {
+      background: #dc2626;
+      border-color: #dc2626;
+    }
+    .stage {
+      position: relative;
+      min-height: 360px;
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    #camImg {
+      max-width: 100%;
+      max-height: 70vh;
+      display: none;
+    }
+    .placeholder {
+      text-align: center;
+      color: var(--muted);
+      padding: 24px;
+      max-width: 520px;
+      font-size: 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .meta {
+      font-size: 13px;
+      color: var(--muted);
+      word-break: break-all;
+    }
+    code {
+      background: #0f172a;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card header">
+      <div>
+        <h1>ESP32-S3-CAM Wi-Fi 实时画面</h1>
+        <div class="meta">默认热点 <code>ESP32-CAM-WIFI</code>，密码见本地 <code>wifi_local.h</code> 的 <code>CAM_TEST_PASSWORD</code>，默认地址 <code>192.168.4.1</code></div>
+      </div>
+      <div class="badge">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">未连接</span>
+      </div>
+    </div>
+
+    <div class="card row">
+      <label class="row" style="gap:6px;">
+        <span style="font-size:14px;color:var(--muted);">设备 IP</span>
+        <input id="ipInput" type="text" value="192.168.4.1" placeholder="例如 192.168.4.1" />
+      </label>
+      <button id="btnStart">开始实时图传</button>
+      <button id="btnStop" class="danger">停止图传</button>
+      <button id="btnSnap" class="secondary">抓拍一张</button>
+      <button id="btnSave" class="secondary">保存当前图片</button>
+      <button id="btnPing" class="secondary">刷新状态</button>
+    </div>
+
+    <div class="card stage">
+      <img id="camImg" alt="ESP32-S3-CAM 视频画面" />
+      <div id="placeholder" class="placeholder">
+        <p>请先将设备连上 Wi-Fi <code>ESP32-CAM-WIFI</code>（密码见本地 <code>wifi_local.h</code> 的 <code>CAM_TEST_PASSWORD</code>），然后点击上方「开始实时图传」。</p>
+        <p>如果你已经把板子连到了路由器，把设备 IP 改成对应的局域网 IP 即可。</p>
+      </div>
+    </div>
+
+    <div class="card grid">
+      <label class="field">
+        <span>分辨率</span>
+        <select id="framesize">
+          <option value="5">QVGA (320×240)</option>
+          <option value="8" selected>VGA (640×480)</option>
+          <option value="9">SVGA (800×600)</option>
+          <option value="10">XGA (1024×768)</option>
+          <option value="11">HD (1280×720)</option>
+          <option value="13">UXGA (1600×1200)</option>
+          <option value="14">FHD (1920×1080)</option>
+          <option value="17">QXGA (2048×1536)</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>画质压缩 (数值越小越清晰: <span id="qVal">12</span>)</span>
+        <input id="quality" type="range" min="6" max="50" value="12" />
+      </label>
+
+      <div class="field" style="justify-content:center;">
+        <label class="check"><input id="hmirror" type="checkbox" /> 水平镜像 (hmirror)</label>
+        <label class="check"><input id="vflip" type="checkbox" /> 上下翻转 (vflip)</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-size:14px;font-weight:600;margin-bottom:8px;">把摄像头接入你的 2.4GHz 路由器 / 手机热点（可选）</div>
+      <div class="row">
+        <input id="staSsid" type="text" placeholder="2.4GHz Wi-Fi 名称" />
+        <input id="staPass" type="password" placeholder="Wi-Fi 密码" />
+        <button id="btnWifi" class="secondary">保存并连接</button>
+      </div>
+      <div id="wifiMsg" class="meta" style="margin-top:8px;">连接成功后会返回新的局域网 IP，Mac 切回同一 Wi-Fi 后把上方设备 IP 改过去就能一边上网一边看画面。</div>
+    </div>
+
+    <div class="card meta" id="hwInfo">硬件信息：等待连接设备获取 /status ...</div>
+  </div>
+
+  <script>
+    const ipInput = document.getElementById('ipInput');
+    const camImg = document.getElementById('camImg');
+    const placeholder = document.getElementById('placeholder');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const hwInfo = document.getElementById('hwInfo');
+    const framesizeEl = document.getElementById('framesize');
+    const qualityEl = document.getElementById('quality');
+    const qValEl = document.getElementById('qVal');
+    const hmirrorEl = document.getElementById('hmirror');
+    const vflipEl = document.getElementById('vflip');
+
+    let streaming = false;
+
+    function baseUrl() {
+      const ip = ipInput.value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+      return `http://${ip}`;
+    }
+
+    function setStatus(ok, text) {
+      statusDot.className = 'dot ' + (ok === true ? 'ok' : ok === false ? 'err' : '');
+      statusText.textContent = text;
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch(`${baseUrl()}/status`, { cache: 'no-store' });
+        const data = await res.json();
+        setStatus(data.ok, data.ok ? `在线 (${data.sensor})` : '摄像头初始化异常');
+        const psramMb = (data.psram / (1024 * 1024)).toFixed(1);
+        const staTxt = data.sta_connected ? `${data.sta_ssid} (${data.sta_ip}, ${data.rssi}dBm)` : '未连接';
+        hwInfo.textContent = `芯片: ${data.chip} | PSRAM: ${psramMb}MB | 传感器: ${data.sensor} (${data.pid}) | 引脚方案: ${data.preset} | AP: ${data.ap_ip} | STA: ${staTxt}`;
+        if (data.framesize >= 0) framesizeEl.value = String(data.framesize);
+        if (data.quality >= 0) {
+          qualityEl.value = String(data.quality);
+          qValEl.textContent = String(data.quality);
+        }
+        hmirrorEl.checked = !!data.hmirror;
+        vflipEl.checked = !!data.vflip;
+        return true;
+      } catch (e) {
+        setStatus(false, '无法访问设备 (请检查 Wi-Fi 和 IP)');
+        return false;
+      }
+    }
+
+    function startStream() {
+      streaming = true;
+      placeholder.style.display = 'none';
+      camImg.style.display = 'block';
+      camImg.src = `${baseUrl()}:81/stream?t=${Date.now()}`;
+      setStatus(true, '正在拉取视频流...');
+      refreshStatus();
+    }
+
+    function stopStream() {
+      streaming = false;
+      camImg.src = '';
+      camImg.style.display = 'none';
+      placeholder.style.display = 'block';
+      setStatus(null, '已停止');
+    }
+
+    function snapOnce() {
+      streaming = false;
+      placeholder.style.display = 'none';
+      camImg.style.display = 'block';
+      camImg.src = `${baseUrl()}/capture?t=${Date.now()}`;
+      refreshStatus();
+    }
+
+    camImg.onerror = () => {
+      if (streaming) {
+        setStatus(false, '视频流中断，请检查 Mac 是否连上 ESP32-CAM-WIFI');
+      }
+    };
+
+    async function sendControl(varName, val) {
+      try {
+        await fetch(`${baseUrl()}/control?var=${encodeURIComponent(varName)}&val=${encodeURIComponent(val)}`);
+      } catch (e) {
+        setStatus(false, '参数设置失败');
+      }
+    }
+
+    document.getElementById('btnStart').onclick = startStream;
+    document.getElementById('btnStop').onclick = stopStream;
+    document.getElementById('btnSnap').onclick = snapOnce;
+    document.getElementById('btnPing').onclick = refreshStatus;
+
+    document.getElementById('btnSave').onclick = async () => {
+      try {
+        const res = await fetch(`${baseUrl()}/capture?t=${Date.now()}`);
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `esp32cam_${Date.now()}.jpg`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      } catch (e) {
+        alert('抓拍保存失败，请先确认已连上摄像头 Wi-Fi');
+      }
+    };
+
+    framesizeEl.onchange = async () => {
+      await sendControl('framesize', framesizeEl.value);
+      if (streaming) {
+        camImg.src = `${baseUrl()}:81/stream?t=${Date.now()}`;
+      }
+    };
+    qualityEl.oninput = () => { qValEl.textContent = qualityEl.value; };
+    qualityEl.onchange = () => sendControl('quality', qualityEl.value);
+    hmirrorEl.onchange = () => sendControl('hmirror', hmirrorEl.checked ? 1 : 0);
+    vflipEl.onchange = () => sendControl('vflip', vflipEl.checked ? 1 : 0);
+
+    document.getElementById('btnWifi').onclick = async () => {
+      const ssid = document.getElementById('staSsid').value.trim();
+      const pass = document.getElementById('staPass').value;
+      const msg = document.getElementById('wifiMsg');
+      if (!ssid) { msg.textContent = '请输入 Wi-Fi 名称'; return; }
+      msg.textContent = '正在尝试连接 2.4GHz Wi-Fi，请等待最多 10 秒...';
+      try {
+        const res = await fetch(`${baseUrl()}/wifi?ssid=${encodeURIComponent(ssid)}&pass=${encodeURIComponent(pass)}`);
+        const data = await res.json();
+        if (data.ok && data.sta_ip) {
+          msg.textContent = `连接成功！局域网 IP 为 ${data.sta_ip}。请把 Mac 连回 "${ssid}"，然后将上方设备 IP 改为 ${data.sta_ip}。`;
+        } else {
+          msg.textContent = '连接失败：请确认 Wi-Fi 名称/密码正确，且开启了 2.4GHz 频段。';
+        }
+      } catch (e) {
+        msg.textContent = '请求失败，请确认当前连着摄像头设备。';
+      }
+    };
+
+    refreshStatus();
+  </script>
+</body>
+</html>

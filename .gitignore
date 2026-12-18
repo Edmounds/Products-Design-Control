@@ -1,0 +1,12 @@
+.DS_Store
+.pio/
+.vscode/
+__pycache__/
+/tmp/
+/wifi_local.h
+.env
+.env.*
+*.local.ini
+
+# All eight files from the vendor archive are present next to it.
+/reference/MAX98357-BGA小芯片紫模块焊针/MAX98357-BGA小芯片紫模块焊针.rar
