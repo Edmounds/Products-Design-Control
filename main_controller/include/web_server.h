@@ -108,6 +108,7 @@ void status(JsonDocument &d) {
       ? "AHT20_OFFLINE" : (r.tripped ? "HEATER_LOCKOUT" : "");
   }
   d["motion"]["homed"]=homed; d["motion"]["enabled"]=enabled; d["motion"]["moving"]=moving();
+  d["motion"]["x_ena_active_low"]=enaLow(0); d["motion"]["y_ena_active_low"]=enaLow(1);
   d["motion"]["x"]=pos(0); d["motion"]["y"]=pos(1); d["motion"]["zone"]=zone();
   d["motion"]["x_max"]=cfg.max[0]; d["motion"]["y_max"]=cfg.max[1];
   d["motion"]["x_steps_per_mm"]=cfg.scale[0]; d["motion"]["y_steps_per_mm"]=cfg.scale[1];

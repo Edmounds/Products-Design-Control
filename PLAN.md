@@ -150,7 +150,8 @@ ESP32-S3 支持低功耗蓝牙。视频和原图建议继续使用 Wi-Fi，以�
    * `x_steps_per_mm = 80.0`，`y_steps_per_mm = 80.0`（初始参考值，待实测校准）
    * `x_invert_dir = false`，`y_invert_dir = false`（网页一键反向，免拆线）
    * `max_speed_mm_s = 60.0`，`accel_mm_s2 = 200.0`
-   * `ena_active_low = false`（兼容不同 TB6600 共阴极使能极性，上电失能，操作员确认锁紧或归零后使能）
+   * `ena_active_low = false` 表示保留各轴编译配置。当前 `X_ENA_ACTIVE_LOW=1`、`Y_ENA_ACTIVE_LOW=1`，初始化后 GPIO11 和 GPIO14 均为高电平释放、低电平锁紧。将这个全局选项改为 `true` 会同时反转两轴。
+   * 在 `/api/status` 的 `motion` 中核对 `x_ena_active_low` 和 `y_ena_active_low`，当前配置应均为 `true`。这两项反映控制逻辑，驱动器实际锁轴状态仍需现场核对。
 2. **手动归零流程**：
    * 用户点击网页「释放电机（解锁手推）」→ 拉起/释放 ENA 使步进电机断励磁 → 手动推工具头到铝型材固定原点角 → 点击「锁紧并设为原点 `(0, 0)`」→ 固件将当前位置置零、标记 `homed = true`。
    * 提供「一键回原点 `(0, 0)`」按钮，关机前停回原点，下次通电点击「已在原点，直接确认归零」即可免手推。
