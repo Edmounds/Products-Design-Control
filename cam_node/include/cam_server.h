@@ -49,7 +49,7 @@ unsigned boundedQuery(httpd_req_t *r,const char *key,const char *fallback,unsign
 }
 void camSnapshot(JsonDocument &d) {
   d["sd_ok"]=sdReady;
-  if (sdMutex && xSemaphoreTake(sdMutex,0)==pdTRUE) {
+  if (sdMutex && xSemaphoreTake(sdMutex,pdMS_TO_TICKS(50))==pdTRUE) {
     d["sd_total_mb"]=sdTotal/1048576; d["sd_free_mb"]=sdFree/1048576;
     d["photo_count"]=photoCount; d["session"]=currentSession; d["session_count"]=sessionCount;
     d["index_complete"]=indexComplete;
@@ -184,6 +184,7 @@ esp_err_t postLapse(httpd_req_t *r) {
         strlcpy(remoteGeneration,generation.c_str(),sizeof remoteGeneration);
         ++lapseGeneration;
         lapseActive=active && !patrol; patrolActive=active && patrol;
+        reportChanged=true;
         lapseInterval=interval; lapseFrame=frame;
         nextShot=millis()+lapseInterval*1000UL;
         shotCount=0; lastCaptureCode=0;
@@ -312,6 +313,8 @@ esp_err_t deletePhoto(httpd_req_t *r) {
     auto target=SD_MMC.open(path);
     auto it=sessionIndex.find(session);
     auto removed=[&]() {
+      diskChanged=true;
+      reportChanged=true;
       if (photoCount) --photoCount;
       if (it!=sessionIndex.end() && it->second) --it->second;
       if (session==currentSession && sessionCount) --sessionCount;

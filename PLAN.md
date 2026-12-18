@@ -117,7 +117,7 @@ TB6600 上电默认为失能。分别按实装驱动器测定 ENA 极性及输�
   * 手机连上 `MicroDominion` 后，浏览器打开 `http://192.168.4.1` 即可进入控制台。
 * **视觉节点（STA 模式）**：
   * 开机自动连接 `MicroDominion`，配置**静态 STA IP `192.168.4.10`**（网关 `192.168.4.1`），避免 DHCP 分配漂移；断线每 5 秒自动重连。
-  * 连上后立即并每 15 秒向主控发心跳 `POST http://192.168.4.1/api/cam/heartbeat`（携带 `ip`, `sd_ok`, `sd_free_mb`, `photo_count`, `sensor`, `timelapse_active`）。
+  * 连接后定期向主控发心跳，抓拍完成后提前上报。接口为 `POST http://192.168.4.1/api/cam/heartbeat`（携带 `ip`, `sd_ok`, `sd_free_mb`, `photo_count`, `sensor`, `timelapse_active`）。
 * **手机网页直连摄像头视频流与下载**：
   * 手机与摄像头同在 `192.168.4.0/24` 网段下。实时预览 `<img>` 直接指向 `http://192.168.4.10:81/stream`，历史照片浏览与下载直接请求 `http://192.168.4.10:82/api/sd/...`（摄像头端全部接口开启 `Access-Control-Allow-Origin: *`），**零主控带宽占用**。
 

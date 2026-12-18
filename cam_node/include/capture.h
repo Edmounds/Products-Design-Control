@@ -92,6 +92,7 @@ bool storeCapture(const CaptureJob &job,const uint8_t *data,size_t len,size_t th
   currentSession=session;
   sessionCount=it==sessionIndex.end()?0:it->second;
   ++photoCount;
+  diskChanged=true;
   return true;
 }
 CaptureResult runCapture(const CaptureJob &job) {
@@ -144,5 +145,6 @@ void captureWorker(void *) {
     if (job.stationary) {
       if (jobCurrent(job)) { lastCaptureCode=result.code; if (result.code==200) ++shotCount; }
     } else if (auto *slot=findCapture(job.id)) *slot=result;
+    reportChanged=true;
   }
 }

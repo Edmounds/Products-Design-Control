@@ -45,6 +45,7 @@ void streamWorker(void *buffer) {
     } else if (strstr(request,"\r\n\r\n") && !strncmp(request,"GET /stream ",12) &&
         cameraReady && writeSocket(fd,HEAD,sizeof HEAD-1,millis()+1500)) {
       while (client->connected()) {
+        const uint32_t frameStart=millis();
         size_t size=0;
         if (previewReady && xSemaphoreTake(cameraMutex,pdMS_TO_TICKS(30))==pdTRUE) {
           auto *fb=esp_camera_fb_get();
@@ -65,7 +66,9 @@ void streamWorker(void *buffer) {
           const uint32_t deadline=millis()+1500;
           if (!writeSocket(fd,header,length,deadline) || !writeSocket(fd,jpeg,size,deadline)) break;
         }
-        vTaskDelay(pdMS_TO_TICKS(70));
+        // Count capture and network time towards the frame interval.
+        const uint32_t elapsed=millis()-frameStart;
+        vTaskDelay(pdMS_TO_TICKS(elapsed<70 ? 70-elapsed : 1));
       }
     } else {
       constexpr char response[]="HTTP/1.1 503 Service Unavailable\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: 0\r\n\r\n";

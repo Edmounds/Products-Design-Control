@@ -39,14 +39,18 @@ void pollSerial() {
 void heartbeatTask(void *) {
   for (;;) {
     if (WiFi.status()==WL_CONNECTED) {
+      reportChanged=false;
+      if (diskChanged.exchange(false)) diskUsage();
       JsonDocument state;
       camSnapshot(state);
       String body; serializeJson(state,body);
       HTTPClient http;
       http.setConnectTimeout(1200); http.setTimeout(2000);
+      bool accepted=false;
       if (http.begin("http://192.168.4.1/api/cam/heartbeat")) {
         http.addHeader("Content-Type","application/json");
         const int code=http.POST(body);
+        accepted=code==202 && state["photo_count"].is<uint32_t>();
         if (heartbeatCode.exchange(code)!=code) {
           Serial.printf("[CAM] heartbeat HTTP %d\n",code);
           if (code>=400 && http.getSize()>0 && http.getSize()<=256)
@@ -54,7 +58,11 @@ void heartbeatTask(void *) {
         }
         http.end();
       }
-      for (int n=0;n<150 && WiFi.status()==WL_CONNECTED;++n) vTaskDelay(pdMS_TO_TICKS(100));
+      // Report finished captures promptly, with a floor on the update interval.
+      for (int n=0;n<(accepted?50:10) && WiFi.status()==WL_CONNECTED;++n) {
+        if (n>=3 && reportChanged.load()) break;
+        vTaskDelay(pdMS_TO_TICKS(100));
+      }
     } else vTaskDelay(pdMS_TO_TICKS(250));
   }
 }
@@ -81,6 +89,8 @@ void setup() {
     }
   }
   WiFi.mode(WIFI_STA);
+  // This externally powered camera prioritizes command latency over modem sleep.
+  if (!WiFi.setSleep(false)) Serial.println("[CAM] modem sleep change failed");
   WiFi.setAutoReconnect(false);
   if (!WiFi.config(IPAddress(192,168,4,10),IPAddress(192,168,4,1),IPAddress(255,255,255,0)))
     startupFault="wifi_ip_config_failed";

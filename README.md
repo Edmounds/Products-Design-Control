@@ -53,7 +53,7 @@ pio run -d cam_node -t upload
 | 检查项 | 观察方法 |
 | --- | --- |
 | 主控是否运行 | 打开 [主控状态](http://192.168.4.1/api/status)，查看 `startup_fault`、`sensors.rain` 和 `sensors.desert`。缺传感器时可查看对应的 `fault`。 |
-| 两端是否连通 | 视觉板约每 15 秒上报一次心跳。查看主控的 `cam.online`，再核对 [视觉板状态](http://192.168.4.10/api/status) 中的 `camera_ok`、`sd_ok` 和 `sd_free_mb`。 |
+| 两端是否连通 | 视觉板定期发送心跳，完成抓拍后会提前上报。查看主控的 `cam.online`，再核对 [视觉板状态](http://192.168.4.10/api/status) 中的 `camera_ok`、`sd_ok` 和 `sd_free_mb`。 |
 | 图传及相册是否可用 | 分别打开 [MJPEG 实时流](http://192.168.4.10:81/stream) 和 [相册会话列表](http://192.168.4.10:82/api/sd/sessions)。相册走 82 端口，控制 API 走 80 端口。 |
 | 无法连网时怎么排查 | 在对应串口以 115200 波特率发送 `status` 和换行。视觉板会输出 `wifi_status` 与 `heartbeat_http`，主控可用 `help` 查看命令。 |
 

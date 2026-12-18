@@ -2,6 +2,8 @@
 #include <SD_MMC.h>
 #include <Preferences.h>
 #include <map>
+#include <atomic>
+std::atomic<bool> diskChanged{false}, reportChanged{false};
 constexpr char PHOTO_ROOT[]="/timelapse";
 constexpr uint32_t SD_SCAN_MS=600;
 constexpr size_t INDEX_LIMIT=1024;
@@ -39,13 +41,13 @@ bool reserveSequence() {
   return true;
 }
 void diskUsage() {
+  MutexGuard lock(sdMutex);
   const uint64_t total=SD_MMC.totalBytes();
   const uint64_t used=SD_MMC.usedBytes();
-  MutexGuard lock(sdMutex);
   sdTotal=total; sdFree=used<=total?total-used:0;
 }
 void initSd() {
-  sdReady=SD_MMC.setPins(SD_CLK,SD_CMD,SD_D0) && SD_MMC.begin("/sdcard",true) &&
+  sdReady=SD_MMC.setPins(SD_CLK,SD_CMD,SD_D0) && SD_MMC.begin("/sdcard",true,false) &&
     SD_MMC.cardType()!=CARD_NONE && (SD_MMC.exists(PHOTO_ROOT) || SD_MMC.mkdir(PHOTO_ROOT));
   if (!sdReady) return;
   auto root=SD_MMC.open(PHOTO_ROOT);
