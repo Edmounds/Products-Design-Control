@@ -3,7 +3,7 @@
 void serialCommand(String line) {
   line.trim();
   if (line=="help") {
-    Serial.println("cam ping | cam stream | cam sessions | cam list SESSION | cam file SESSION/FILE.jpg | cam thumb SESSION/FILE.jpg");
+    Serial.println("cam ping | cam stream | cam sessions | cam list SESSION | cam file SESSION/FILE.jpg | cam thumb SESSION/FILE.jpg | cam result");
     Serial.println("status | estop | resume GENERATION | origin | release | lock | test DEVICE | POST /api/... {json}");
     Serial.println("vib | vib stop | vib test | vib continuous|pulse|sweep [Hz [percent [seconds]]]");
     return;
@@ -70,7 +70,6 @@ void serialCommand(String line) {
   else Serial.println("queue_or_control_unavailable");
 }
 void tickSerial() {
-  CameraProbe::poll();
   static String line;
   static bool overflow=false;
   for (int n=0;n<128 && Serial.available();++n) {

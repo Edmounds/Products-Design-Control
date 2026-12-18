@@ -4,8 +4,7 @@
 // USB-only diagnostics. All requests are read-only and restricted to the camera.
 // A low-priority task keeps network and SD timeouts out of the control loop.
 namespace CameraProbe {
-bool busy=false;
-std::atomic<bool> completed{false};
+std::atomic<bool> busy{false};
 String response;
 char query[148];
 
@@ -135,24 +134,26 @@ void worker(void *) {
     run(out);
     serializeJson(out,response);
   }
-  completed.store(true);
+  busy.store(false);
   vTaskDelete(nullptr);
 }
-void poll() {
-  if (!completed.exchange(false)) return;
-  Serial.println(response);
-  response=String();
-  busy=false;
-}
 void start(const String &arg) {
-  if (arg.length()>=sizeof query || busy) {
+  // Replies are pulled by the host, so a sleeping USB host can retry a read
+  // without reissuing the HTTP request or losing the end of the JSON.
+  if (arg=="result") {
+    if (busy.load()) Serial.println("CAM pending");
+    else if (response.length()) Serial.println(response);
+    else Serial.println("CAM idle");
+    return;
+  }
+  if (arg.length()>=sizeof query || busy.exchange(true)) {
     Serial.println("camera_probe_busy_or_invalid"); return;
   }
-  busy=true;
+  response=String();
   strlcpy(query,arg.c_str(),sizeof query);
   if (xTaskCreatePinnedToCore(worker,"cam-probe",12288,nullptr,1,nullptr,0)!=pdPASS) {
     busy=false;
     Serial.println("camera_probe_init_failed");
-  }
+  } else Serial.println("CAM queued, use cam result");
 }
 }
