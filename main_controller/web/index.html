@@ -1,6 +1,9 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>微观纪元</title>
 <style>
 :root{color-scheme:dark;font:16px system-ui;background:#101819;color:#eef7f4}body{margin:0}header{position:sticky;top:0;z-index:2;background:#182728;padding:.7rem max(1rem,calc((100vw - 800px)/2));border-bottom:1px solid #426260}#xy{font-size:1.45rem;font-weight:700}#condition{font-size:.88rem;color:#bfd7ce}main,nav{max-width:800px;margin:auto;padding:.75rem}button,input,select,a.action{font:inherit;color:inherit;padding:.65rem;border:1px solid #54847d;border-radius:.45rem;background:#233937;box-sizing:border-box;min-height:44px}button,a.action{cursor:pointer}button[aria-selected=true]{background:#337565}button.danger{background:#a52232;border-color:#fc7180;float:right}nav,.row{display:flex;flex-wrap:wrap;gap:.45rem}fieldset{border:1px solid #426260;border-radius:.65rem;margin:0 0 1rem;padding:.65rem}label{display:inline-flex;align-items:center;gap:.4rem;margin:.25rem;flex-wrap:wrap}input[type=number]{width:7em}input[type=checkbox]{width:1.2em}img{max-width:100%;height:auto}#photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.65rem}#photos img{width:100%;aspect-ratio:4/3;object-fit:cover}output{display:block;min-height:1.2em;color:#ffd99a}dialog{max-width:90vw}dialog img{max-height:75vh;object-fit:contain}
+button:disabled{opacity:.45;cursor:default}fieldset{min-width:0}#bed{display:flex;position:relative;height:116px;border-radius:10px;overflow:hidden;margin:12px 0}#bed span{text-align:center;padding-top:10px;font-weight:600;white-space:nowrap;overflow:hidden}#nozzle{position:absolute;width:14px;height:14px;transform:translate(-50%,-50%);border-radius:50%;background:white;box-shadow:0 0 0 4px #091a22aa;transition:left .35s linear,top .35s linear}#nozzle.on{background:#70eaff;box-shadow:0 0 0 5px #36c8fc88,0 0 0 14px #36c8fc44}#rainLive{color:#abe6cf}#sprayStatus{font-weight:bold}#saveClimate{background:#93e3c4;color:#132e2a;border-color:#93e3c4;font-weight:600}#humidityBudget,small{color:#bfd7ce;font-size:.9rem}#rainControls{margin:.5rem 0}#rainControls input[type=number]{width:5.5em}#stages{display:flex;gap:4px;font-size:.85rem;margin:12px 0}#stages span{flex:1;text-align:center;border-top:3px solid #436260;padding-top:.35rem;color:#a4b8b1}#stages .current{color:#93e3c4;border-color:#93e3c4}
+#env{font-size:.84rem;clear:both}#rainControls{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));align-items:center}#rainControls label{justify-content:space-between}#bed .point{position:absolute;border:1.5px dashed #f2fffb;width:25px;height:25px;border-radius:50%;transform:translate(-50%,-50%)}#bed .point[hidden]{display:none}
+@media(max-width:520px){#rainControls{font-size:.92rem}#rainControls input[type=number]{width:4.3em;padding:.45rem}#rainControls label{margin:.2rem;justify-content:flex-start}#xy{font-size:1.3rem}#env{font-size:.78rem}#feedback{font-size:.86rem}#bed{height:100px}#tabs{padding-bottom:0}}
 </style></head><body>
 <header><button class="danger" id="stop">急停</button><button id="resetStop" hidden>解除急停</button><div id="xy">X — mm · Y — mm</div><div id="condition">连接中</div><div id="env"></div><output id="feedback" aria-live="polite"></output></header>
 <nav role="tablist" id="tabs"></nav><main>
@@ -8,7 +11,9 @@
 <section id="motion" hidden>
 <fieldset><legend>点动与目标坐标</legend><label>步长 <select id="stride"><option>1</option><option>10</option><option>50</option></select> mm</label><div class="row"><button data-jog="0,1">↑ Y+</button><button data-jog="-1,0">← X−</button><button data-jog="1,0">→ X+</button><button data-jog="0,-1">↓ Y−</button></div><div id="target"></div><button id="go">移动到目标</button> <button id="home">回原点</button></fieldset>
 <fieldset><legend>手动归零</legend><p>释放电机后，将工具头推到固定原点。也可在工具头已在固定原点时直接确认归零。</p><button id="unlock">释放电机（手推）</button> <button id="lockAxes">锁紧电机</button> <button id="origin">锁紧并设为原点</button></fieldset>
-<fieldset><legend>校准步数与行程</legend><button id="beginCal">开始限程校准</button> <output id="calStatus"></output><div id="limitRecovery" hidden></div><div id="axes"></div></fieldset>
+<fieldset><legend>校准步数与行程</legend><button id="beginCal">开始限程校准</button> <button id="endCal" disabled>结束校准</button><output id="calStatus"></output><div id="limitRecovery" hidden></div><div id="axes"></div></fieldset>
+<fieldset><legend>修正行程上限</legend><p>先释放电机，再填写实测安全行程。保存后需手动归零。</p><div id="travel"></div><button id="saveTravel" disabled>保存行程上限</button></fieldset>
+<fieldset><legend>运动参数</legend><div id="profile"></div><button id="saveProfile">保存速度和加速度</button></fieldset>
 <fieldset><legend>三区边界</legend><div id="edges"></div><button id="saveEdges">保存边界</button> <button data-edge="rain_x_max">当前 X 设为雨林右边界</button> <button data-edge="desert_x_min">当前 X 设为沙漠左边界</button></fieldset>
 </section>
 <section id="manual" hidden><fieldset><legend>灯、风扇与水泵</legend><div id="sliders"></div><div class="row"><button data-pulse="1">喷水 1 秒</button><button data-pulse="3">喷水 3 秒</button><button data-pulse="5">喷水 5 秒</button><button data-pulse="0">停泵</button></div></fieldset><fieldset><legend>投料舵机</legend><div id="servo"></div><div id="feeder"></div><button id="saveFeeder">保存开合参数</button> <button id="feed">一键投料</button></fieldset>
@@ -16,9 +21,19 @@
 <label>模式 <select id="vibrationMode"><option value="continuous">连续</option><option value="pulse">脉冲</option><option value="sweep">扫频</option></select></label>
 <div id="vibrationFields"></div><div class="row"><button id="vibrationStart" disabled>定时启动</button><button id="vibrationStop" disabled>停止</button></div>
 <output id="vibrationStatus"></output></fieldset></section>
-<section id="climate" hidden><fieldset><legend>自动控温与加湿</legend><div id="climateFields"></div><div id="spray"></div><div id="desertSpray"></div><button id="saveClimate">保存并应用</button><output id="humidityBudget"></output></fieldset></section>
+<section id="climate" hidden>
+<fieldset><legend>雨林自动加湿</legend>
+<div id="rainLive"></div>
+<div id="bed" aria-label="喷头软件坐标"><span style="background:#185443">雨林</span><span style="background:#214966">河流</span><span style="background:#805530">沙漠</span><i id="point" class="point" hidden></i><i id="nozzle" hidden></i></div>
+<output id="sprayStatus" aria-live="polite"></output>
+<div id="stages"><span>移动</span><span>停稳</span><span>喷水</span><span>沥水</span><span>冷却</span></div>
+<div id="humidityBudget"></div>
+<div id="rainControls"></div><small id="rainHint"></small>
+<div class="row" style="margin-top:.7rem"><button id="saveClimate" disabled>保存并应用</button><button id="pauseRh">关闭自动加湿</button></div>
+</fieldset>
+<fieldset><legend>温度、沙漠湿度与喷水保护</legend><div id="climateFields"></div><div id="spray"></div><div id="desertSpray"></div><button id="applyClimate">保存全部更改</button></fieldset></section>
 <section id="camera" hidden><fieldset><legend>摄像头</legend><div id="camStatus"></div><button id="preview">开启实时预览</button> <button id="capture">抓拍存卡</button><div><img id="stream" alt="摄像头预览" hidden></div></fieldset>
-<fieldset><legend>延时摄影</legend><label>模式 <select id="lapseMode"><option value="patrol">定点巡检</option><option value="stationary">原地定时</option></select></label><label>分辨率 <select id="frame"><option value="13">UXGA</option><option value="14">FHD</option></select></label><div id="lapseFields"></div><div id="views"></div><button id="startLapse">启动</button> <button id="stopLapse">停止</button><div id="lapseStatus"></div></fieldset>
+<fieldset><legend>延时摄影</legend><label>模式 <select id="lapseMode"><option value="patrol">定点巡检</option><option value="stationary">原地定时</option></select></label><label>分辨率 <select id="frame"><option value="13">UXGA</option><option value="14">FHD</option></select></label><div id="lapseFields"></div><div id="views"></div><button id="saveViews">仅保存观测点</button> <button id="startLapse">启动</button> <button id="stopLapse">停止</button><div id="lapseStatus"></div></fieldset>
 <fieldset><legend>TF 卡相册</legend><button id="sessions">刷新会话</button> <button id="sessionPrev">上一批会话</button> <button id="sessionNext">下一批会话</button> <select id="album" aria-label="会话"></select> <button id="deleteAlbum">删除会话</button><div id="photos"></div><div class="row"><button id="prev">上一页</button><span id="pageText"></span><button id="next">下一页</button></div></fieldset>
 <dialog id="photoDialog"><form method="dialog"><button>关闭预览</button></form><img id="largePhoto" alt="照片原图"></dialog></section>
 </main>
@@ -34,20 +49,29 @@ function message(m){$('feedback').textContent=m}
 function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n}
 function button(text,fn){const b=node('button',text);b.onclick=()=>Promise.resolve().then(fn).catch(e=>message(e.message));return b}
 function bind(id,fn){$(id).onclick=()=>Promise.resolve().then(fn).catch(e=>message(e.message))}
-async function request(path,body,method=body===undefined?'GET':'POST'){
- const response=await fetch(path,{method,...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
+async function request(path,body,method=body===undefined?'GET':'POST',key){
+ const response=await fetch(path,{method,...(body===undefined?{}:{headers:{'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},body:JSON.stringify(body)})});
  const data=await response.json();if(!response.ok||data.ok===false)throw Error(data.error||'HTTP '+response.status);return data;
 }
+const reasons={motor_disabled:'电机未使能，请确认机械原点后归零',not_homed:'请先手动归零',motion_busy:'上一段运动还未结束',enable_settling:'电机正在使能，请稍候',hardware_limit:'硬件限位已触发',estop_active:'当前已急停',motion_profile_invalid:'驱动不支持当前速度或加速度',motion_interrupted:'运动中断，请核实原点',invalid_parameters:'请检查参数范围和格式',calibration_required:'请先开始限程校准',calibration_session_active:'请先结束校准',calibration_budget_exceeded:'校准剩余步数不足',rain_spray_point_out_of_bounds:'请先调整雨林喷水点',desert_spray_point_out_of_bounds:'请先调整沙漠喷水点',invalid_zone_boundary:'请先调整三区边界',patrol_point_out_of_bounds:'请先调整巡检点',release_before_travel_edit:'请先释放电机',invalid_travel:'当前行程不足 1 mm',heater_lockout:'加热保护，整组指令未执行',pump_disabled:'水泵已禁用',nvs_write_failed:'保存失败，原配置已保留'};
+function failure({error:e,detail:d}){
+ if(d?.axis)return d.axis.toUpperCase()+' 轴目标 '+fmt(d.target_mm)+' mm 越界，允许 0 至 '+fmt(d.max_mm)+' mm';
+ return reasons[e]||e;
+}
 async function send(path,body={}){
- const r=await request(endpoints+path,body);if(!r.queued){message('已完成');return r}
+ const urgent=path==='estop'||body.pump_pct===0||body.active===false;
+ const key=urgent?undefined:Array.from(crypto.getRandomValues(new Uint32Array(3)),v=>v.toString(16)).join('_');
+ const r=await request(endpoints+path,body,'POST',key);if(!r.queued){message('已完成');return r}
  message('已提交 · 等待主控确认');
- for(let attempt=0;attempt<50;attempt++){
+ for(let attempt=0;attempt<450;attempt++){
   const result=await request(endpoints+'command?id='+r.command_id);
-  if(result.state!=='queued'){
+  if(result.boot_id!==r.boot_id)throw Error('主控已重启，请核对状态');
+  if(result.state==='completed'||result.state==='failed'){
    await refresh().catch(()=>{});
-   if(result.state==='failed')throw Error(result.error+(result.detail?' · '+JSON.stringify(result.detail):''));
-   message('已应用');return result;
+   if(result.state==='failed')throw Error(failure(result));
+   message(path.endsWith('/config')?'配置已应用':path==='motion/move'?'软件位置已到达':'已完成');return result;
   }
+  if(result.state==='running')message('执行中 · '+r.command_id);
   await new Promise(resolve=>setTimeout(resolve,200));
  }
  throw Error('主控仍在处理 · 查询编号 '+r.command_id);
@@ -72,10 +96,45 @@ for(const [device,label] of Object.entries(devices)){
  const run=button(device==='x'||device==='y'?'+200 步':device==='vibration'?'3 秒脉冲自检':'运行测试',()=>send('test/run',{device}));
  if(device==='vibration'){run.id='vibrationTest';run.disabled=true}
  card.append(run);
- if(device==='x'||device==='y')card.append(button('−200 步',()=>send('test/run',{device,negative:true})));
+ if(device==='x'||device==='y'){
+   const back=button('−200 步',()=>send('test/run',{device,negative:true}));card.append(back);
+   for(const b of [run,back]){b.dataset.axis=device;b.dataset.delta=b===run?200:-200;b.disabled=true}
+  }
  const mark=node('select');mark.setAttribute('aria-label',label+' 人工验收');for(const v of ['待验收','PASS','FAIL'])mark.append(new Option(v));mark.value=localStorage.getItem('test_'+device)||'待验收';mark.onchange=()=>localStorage.setItem('test_'+device,mark.value);card.append(mark);$('testCards').append(card);
 }
 const move=(x,y,relative=false)=>send('motion/move',{x,y,relative});
+$('stride').onchange=()=>updateMotion(state.motion);
+bind('endCal',()=>send('motion/calibration_session',{active:false}));
+const travelDefs=[['x_max','X 上限 mm',0],['y_max','Y 上限 mm',0]];
+const profileDefs=[['max_speed_mm_s','速度 mm/s',0],['accel_mm_s2','加速度 mm/s²',0]];
+fields('travel',travelDefs);fields('profile',profileDefs);
+bind('saveTravel',async()=>{
+ if(!confirm('已核对两轴的实际安全行程和喷水、巡检点位置？'))return;
+ await send('motion/calibrate',{...collect(travelDefs),confirmed:true});
+ for(const [id] of travelDefs)$(id).dataset.dirty='';
+});
+bind('saveProfile',async()=>{
+ await send('motion/calibrate',collect(profileDefs));
+ for(const [id] of profileDefs)$(id).dataset.dirty='';
+});
+for(const [id] of [...travelDefs,...profileDefs])$(id).oninput=()=>$(id).dataset.dirty='1';
+function updateMotion(m){
+ if(!m)return;
+ for(const [id] of [...travelDefs,...profileDefs])if(!$(id).dataset.dirty&&document.activeElement!==$(id))$(id).value=m[id];
+ $('saveTravel').disabled=m.enabled||m.moving||state.estop;
+ $('endCal').disabled=!m.calibration_active||m.moving;
+ $('beginCal').disabled=m.calibration_active||!m.ready;
+ $('origin').disabled=m.moving||state.estop||m.calibration_active;
+ $('go').disabled=$('home').disabled=!m.ready;
+ for(const b of document.querySelectorAll('[data-jog]')){
+  const [x,y]=b.dataset.jog.split(',').map(n=>n*+$('stride').value);
+  b.disabled=!m.ready||m.x+x<0||m.y+y<0||m.x+x>m.x_max||m.y+y>m.y_max;
+ }
+ for(const b of document.querySelectorAll('[data-delta]')){
+  const a=b.dataset.axis,t=m[a]+Number(b.dataset.delta)/m[a+'_steps_per_mm'];
+  b.disabled=!m.ready||t<0||t>m[a+'_max'];
+ }
+}
 document.querySelectorAll('[data-jog]').forEach(b=>b.onclick=()=>{const [x,y]=b.dataset.jog.split(',').map(Number);move(x*+$('stride').value,y*+$('stride').value,true).catch(e=>message(e.message))});
 fields('target',[['targetX','X mm',0],['targetY','Y mm',0]]);
 bind('go',()=>move(num('targetX'),num('targetY')));bind('home',()=>move(0,0));
@@ -123,9 +182,18 @@ bind('vibrationStart',()=>{
   amplitude_pct:num('vibrationPct'),duration_s:num('vibrationTime')});
 });
 bind('vibrationStop',()=>send('vibration',{active:false}));
-const climateDefs=[['auto_temp','自动控温',false],['auto_rh','自动加湿',false],['rain_auto_rh','雨林加湿',true],['desert_auto_rh','沙漠加湿',false],['rain_t','雨林 °C',25],['desert_t','沙漠 °C',30],['rain_rh','雨林 RH %',70],['desert_rh','沙漠 RH %',35],['hyst','湿度回差 %',3],['pulse_sec','喷水秒数',3],['cooldown_s','冷却秒数',120],['per_hour','每小时上限',5],['per_day','每日上限',20]];
-fields('climateFields',climateDefs);
-function markClimate(id){climateDirty.set(id,++editRevision)}
+const climateDefs=[['auto_temp','自动控温',false],['auto_rh','自动加湿',false],['rain_auto_rh','雨林加湿',true],['desert_auto_rh','沙漠加湿',false],['rain_t','雨林 °C',25],['desert_t','沙漠 °C',30],['rain_rh','目标 RH %',70],['desert_rh','沙漠 RH %',35],['hyst','湿度回差 %',3],['pulse_sec','喷水秒数',3],['cooldown_s','冷却秒数',120],['per_hour','每小时上限',5],['per_day','每日上限',20]];
+for(const def of climateDefs)fields(['auto_rh','rain_auto_rh','rain_rh','hyst'].includes(def[0])?'rainControls':'climateFields',[def]);
+function updateRainHint(){
+ const target=num('rain_rh')-num('hyst');
+ $('rainHint').textContent='开启两项加湿，雨林低于 '+fmt(target)+'% 时触发。保存全部更改后可能立即移动喷水。';
+}
+$('applyClimate').onclick=()=>$('saveClimate').click();
+bind('pauseRh',async()=>{
+ await send('climate/config',{auto_rh:false});
+ climateDirty.delete('auto_rh');await refresh();
+});
+function markClimate(id){climateDirty.set(id,++editRevision);updateRainHint()}
 for(const [id] of climateDefs)$(id).addEventListener('input',()=>markClimate(id));
 function pointEditor(id,title,limit,initial,edited=()=>{}){
  const parent=$(id);parent.append(node('h3',title));const list=node('div');parent.append(list);
@@ -150,6 +218,7 @@ bind('saveClimate',async()=>{
 });
 const lapseDefs=[['interval_s','间隔秒数',300],['settle_ms','停稳毫秒',800]];
 fields('lapseFields',lapseDefs);const views=pointEditor('views','巡检观测点',4,{x:150,y:175});
+bind('saveViews',()=>send('timelapse/config',{points:views.get()}));
 bind('startLapse',()=>send('timelapse/config',{...collect(lapseDefs),active:true,mode:$('lapseMode').value,framesize:+$('frame').value,points:views.get()}));
 bind('stopLapse',()=>send('timelapse/config',{active:false}));
 function togglePreview(){preview=!preview;$('stream').hidden=!preview;$('preview').textContent=preview?'关闭实时预览':'开启实时预览';if(preview)$('stream').src=cam+':81'+'/stream';else $('stream').removeAttribute('src')}
@@ -197,20 +266,37 @@ bind('resetStop',()=>{
  if(confirm('解除急停后需重新确认原点。继续？'))return send('estop',{active:false,confirmed:true,generation});
 });
 const fmt=n=>Number.isFinite(n)?n.toFixed(1):'—', sensor=s=>s?.ok?fmt(s.temp)+' °C · '+fmt(s.rh)+'%':'离线';
+const sprayLabels={moving:'移向喷水点',settling:'停稳中',spraying:'正在喷水',draining:'正在沥水',cooldown:'冷却中',off:'自动加湿关闭',satisfied:'湿度满足要求',calibrating:'校准期间暂停',starting:'启动等待',busy:'等待控制权',pump_busy:'等待水泵',sensor_offline:'湿度传感器离线',position_invalid:'请核实喷头位置',spray_motion_failed:'移动失败，请检查后重新配置',pump_start_failed:'启动水泵失败，请检查后重新配置',quota:'已达次数上限',zones_disabled:'未开启加湿区域',ready:'等待移动'};
+function renderSpray({climate:c,motion:m,zones:z,sensors,actuators}){
+ const stage=c.spray_state;
+ $('rainLive').textContent='雨林 '+(sensors.rain.ok?fmt(sensors.rain.rh)+'%':'离线')+' · 目标 '+fmt(c.rain_rh)+'% · 低于 '+fmt(c.rain_trigger_rh)+'% 触发';
+ const widths=[z.rain_x_max,z.desert_x_min-z.rain_x_max,m.x_max-z.desert_x_min];
+ widths.forEach((v,i)=>$('bed').children[i].style.width=v/m.x_max*100+'%');
+ const mark=$('point');mark.hidden=!Number.isFinite(c.target_x);if(!mark.hidden){mark.style.left=c.target_x/m.x_max*100+'%';mark.style.top=(1-c.target_y/m.y_max)*100+'%'}
+ const n=$('nozzle');n.hidden=!m.homed;n.style.left=m.x/m.x_max*100+'%';n.style.top=(1-m.y/m.y_max)*100+'%';n.classList.toggle('on',stage==='spraying');
+ const ms=c.remaining_ms||c.cooldown_remaining_ms||c.startup_remaining_ms;
+ const zone=c.spray_zone?(c.spray_zone==='rain'?'雨林':'沙漠')+' · ':'';
+ $('sprayStatus').textContent=zone+(sprayLabels[stage]||reasons[stage]||stage)+(ms&&['starting','settling','spraying','draining','cooldown'].includes(stage)?' · '+(ms/1000).toFixed(1)+' 秒':'')+(stage==='moving'?' · '+fmt(m.progress_pct)+'%':'');
+ $('humidityBudget').textContent='泵输出 '+fmt(actuators.pump)+'% · 每小时 '+c.hour_count+'/'+c.per_hour+' · 每日 '+c.day_count+'/'+c.per_day;
+ Array.from($('stages').children).forEach((v,i)=>v.classList.toggle('current',['moving','settling','spraying','draining','cooldown'][i]===stage));
+}
 function apply(s){
- if(!s.motion)return;state=s;const {motion:m,sensors,cam:c}=s;
+ if(!s.motion)return;if(state.boot_id!==s.boot_id)fieldsReady=false;state=s;const {motion:m,sensors,cam:c}=s;
  $('xy').textContent='X '+fmt(m.x)+' mm · Y '+fmt(m.y)+' mm';
- $('condition').textContent=({RAINFOREST:'雨林',RIVER:'河流',DESERT:'沙漠',UNKNOWN:'区域未确认'}[m.zone]||m.zone)+' · '+(m.homed?'已归零':'待归零')+' · '+(m.moving?'运动中':'静止')+' · '+s.mode+(s.startup_fault?' · '+s.startup_fault:'');
+ $('condition').textContent=({RAINFOREST:'雨林',RIVER:'河流',DESERT:'沙漠',UNKNOWN:'区域未确认'}[m.zone]||m.zone)+' · '+(m.homed?'已归零':'待归零')+' · '+(m.moving?'运动中':'静止')+' · '+({AUTO_SPRAY:'自动加湿',TIMELAPSE_PATROL:'巡检',IDLE:'空闲',CALIBRATION:'校准',MANUAL:'手动',ESTOP:'急停'}[s.mode]||s.mode)+(s.startup_fault?' · '+s.startup_fault:'');
  $('env').textContent='雨林 '+sensor(sensors.rain)+' | 沙漠 '+sensor(sensors.desert)+' | 摄像头 '+(c.online?'在线':'离线');
  $('resetStop').hidden=!s.estop;
  $('resetStop').disabled=m.limit_x||m.limit_y||m.moving||m.enabled;
- $('calStatus').textContent=m.calibration_remaining?'剩余 '+m.calibration_remaining+' 步':'校准未开启';
+ updateMotion(m);
+ $('calStatus').textContent=m.calibration_active?'还剩 '+Math.ceil(m.calibration_remaining_ms/1000)+' 秒 · '+(m.calibration_remaining?m.calibration_remaining+' 步':'步数用完，请保存或结束'):'校准未开启';
  $('limitRecovery').hidden=!s.estop||(!m.limit_x&&!m.limit_y);
  for(const b of $('limitRecovery').children)b.disabled=!m['limit_'+b.dataset.axis]||m.moving||m.enabled;
- $('humidityBudget').textContent=s.climate.budget_ready?'':'启动后等待 24 小时恢复自动喷水额度';
+ $('saveClimate').disabled=s.estop||s.config_pending;
+ $('pauseRh').disabled=!s.climate.auto_rh;
  for(const [id,,v] of climateDefs)if(!climateDirty.has(id)){
   if(typeof v==='boolean')$(id).checked=s.climate[id];else $(id).value=s.climate[id];
  }
+ renderSpray(s);updateRainHint();
  for(const [id,editor] of [['spray_points',spray],['desert_points',desert]])if(!climateDirty.has(id)){
   const signature=JSON.stringify(s.climate[id]);
   if(climatePoints[id]!==signature){editor.set(s.climate[id]);climatePoints[id]=signature}
@@ -230,6 +316,7 @@ function apply(s){
  $('read_camera').textContent=(c.online?'在线':'离线')+' · '+(c.sd_ok?'TF 已挂载':'TF 不可用')+(s.test.camera_pending?' · 正在写卡':s.test.camera_http_code?' · 写卡 HTTP '+s.test.camera_http_code:'');
  $('camStatus').textContent=(c.sensor||'—')+' · TF 剩余 '+(c.sd_free_mb??'—')+' MB';
  const lapseLabels={unknown:'等待视觉节点状态',starting:'等待视觉节点启动确认',stopping:'等待视觉节点停止确认',running:'已确认运行',stopped:'已确认停止',start_failed:'远端启动失败 · 正在重试',stop_failed:'远端停止失败 · 正在重试'};
+ $('saveViews').disabled=s.timelapse.active;
  $('lapseStatus').textContent=(lapseLabels[s.timelapse.remote_state]||'—')+' · 已拍 '+s.timelapse.shots+' 张'+(s.timelapse.http_code>=400?' · HTTP '+s.timelapse.http_code:'');
  const sizes={9:'SVGA 800 × 600',13:'UXGA 1600 × 1200',14:'FHD 1920 × 1080'};
  for(const [frame,actual] of [[13,c.capture_uxga_delivered],[14,c.capture_fhd_delivered]]){
@@ -252,7 +339,7 @@ let refreshed=0, appliedRefresh=0;
 async function refresh(){const sequence=++refreshed,s=await request(endpoints+'status');if(sequence>appliedRefresh){appliedRefresh=sequence;apply(s)}}
 async function poll(){
  try{await refresh()}catch{$('condition').textContent='主控连接中断 · 坐标为最后一次读数'}
- setTimeout(poll,500);
+ setTimeout(poll,$('climate').hidden?500:250);
 }
 poll();
 </script></body></html>

@@ -30,6 +30,8 @@ struct ConfigWrite { Config value; uint32_t command; };
 struct ConfigResult { uint32_t command; bool ok; };
 uint32_t executingCommand;
 bool writingConfig;
+Config stagedConfig;
+uint32_t configRevision;
 
 bool within(float value,float low,float high) {
   return isfinite(value) && value>=low && value<=high;
@@ -89,7 +91,7 @@ bool saveConfig(const Config &next) {
   const ConfigWrite job{next,executingCommand};
   if (xQueueSend(configWrites,&job,0)!=pdTRUE) return false;
   writingConfig=true;
-  cfg=next;
+  stagedConfig=next;
   return true;
 }
 void persistConfig() {

@@ -31,11 +31,14 @@ void stopPump(bool immediate = false) {
     standby = false;
   }
 }
+uint32_t pumpDuty(float pct) {
+  return uint32_t(floorf(clampPct(pct) * min(cfg.pumpMax, PUMP_MAX_DUTY_PCT) * 1023 / 10000));
+}
 bool startPump(float pct, float seconds) {
   if (pct<=0 || seconds<=0) { stopPump(); return true; }
   if (!canStartPump(millis())) return false;
   if (standby) return false;
-  const auto duty = uint32_t(floorf(clampPct(pct) * min(cfg.pumpMax, PUMP_MAX_DUTY_PCT) * 1023 / 10000));
+  const auto duty=pumpDuty(pct);
   if (!duty) return false;
   pump = duty * 100.f / 1023;
   pumpEnd = millis() + uint32_t(min(seconds, float(cfg.manualSeconds)) * 1000);

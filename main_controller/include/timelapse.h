@@ -75,7 +75,7 @@ void tickTimelapse(uint32_t now) {
   if (viewIndex>=cfg.viewCount) viewIndex=0;
   if (owner==IDLE && !patrolJob && due(now,lapseAt) && inBounds({pos(0),pos(1)})) {
     if (!moveTo(cfg.views[viewIndex])) {
-      lapseCode=motionSubmitFailed?500:409;
+      lapseCode=enabled?409:500;
       lapseAt=now+3000;
       return;
     }
