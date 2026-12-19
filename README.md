@@ -10,6 +10,7 @@
 
 | 任务 | 入口 |
 | --- | --- |
+| 调高目标湿度，演示喷头从沙漠移到雨林并自动喷水 | [本机仿真与 APP 调用顺序](main_controller/API.md) · `sh tests/sim/run.sh --serve` |
 | 确认双板联机、复测抓拍与断线重连 | [双板通信实测与串口命令](output/双板通信实测.md) |
 | 查看现有通信方式和手机 App 方案 | [双板网络与 BLE 评估](PLAN.md#mobile-link) |
 | 主控固件、运动和环境控制 | [main_controller](main_controller/) · [主循环](main_controller/src/main.cpp) · [引脚表](main_controller/include/pins.h) |
@@ -74,5 +75,5 @@ pio run -d cam_node -t upload --upload-port "<视觉板端口>"
 ## 协作开发
 
 - **改网页**时编辑 `main_controller/web/index.html`，重新构建并烧录主控。[打包脚本](main_controller/scripts/embed_web.py)自动生成压缩头文件，压缩结果须小于 15,000 字节。
-- **改接口**时对照[主控路由](main_controller/include/web_server.h)、[视觉板路由](cam_node/include/cam_server.h)和网页调用。主控返回 HTTP 202 代表命令已排队，用 `GET /api/command?id=<command_id>` 查询 `completed` 或 `failed`。涉及运动时还需查看 `motion.moving` 和实际位置。
+- **改接口**时对照[主控路由](main_controller/include/web_server.h)、[视觉板路由](cam_node/include/cam_server.h)和网页调用。主控返回 HTTP 202 代表命令已排队，用 `GET /api/command?id=<command_id>` 查询进度。`queued` 和 `running` 仍在处理，`completed` 与 `failed` 为终态。参见[主控 API v2](main_controller/API.md)。
 - **提交改动**时从 `main` 新建分支，通过 Pull Request 说明修改了哪块板、编译结果和实测步骤。涉及接线时同步更新引脚表和接线说明，注明哪些项目仍待上板验证。

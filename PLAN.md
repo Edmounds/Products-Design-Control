@@ -79,6 +79,8 @@ TB6600 上电默认为失能。分别按实装驱动器测定 ENA 极性及输�
 │   │   ├── timelapse.h             # 延时摄影调度器（定点巡检 / 原地定时）
 │   │   ├── cam_client.h            # 与视觉节点的 HTTP 通信与心跳管理
 │   │   ├── arbiter.h               # 运动与执行器优先级仲裁（急停 > 手动/校准 > 自动）
+│   │   ├── control.h               # 仿真与实机共用的控制循环
+│   │   ├── commands.h              # 命令分派与状态快照
 │   │   ├── web_server.h            # esp_http_server REST API + HTTP 状态轮询
 │   │   ├── camera_probe.h          # 只读网络测试，核对预览帧与相册中的 JPEG
 │   │   └── serial_cli.h            # 电脑通过 USB 串口下达命令
@@ -199,7 +201,7 @@ ESP32-S3 支持低功耗蓝牙。视频和原图建议继续使用 Wi-Fi，以�
 
 ## 6. 标准化 REST API（直接兼容未来手机 App）
 
-JSON API、MJPEG 与相册均保留 `Access-Control-Allow-Origin: *`。控制台每 500 ms 拉取最新主控状态。
+JSON API、MJPEG 与相册均保留 `Access-Control-Allow-Origin: *`。控制台通常每 500 ms 拉取主控状态，自动温湿度页每 250 ms 拉取一次。查看[主控 API v2 与仿真演示](main_controller/API.md)了解命令进度、重试、行程修正与喷水状态。
 
 ### 6.1 主控节点 API（`http://192.168.4.1`）
 * **`GET /api/status`** 提供完整状态快照。
@@ -226,10 +228,12 @@ JSON API、MJPEG 与相册均保留 `Access-Control-Allow-Origin: *`。控制台
   * `POST /api/motion/move` — `{ "x": 100, "y": 50, "relative": false }`
   * `POST /api/motion/step` — `{ "axis": "x", "steps": 1000 }`（先开启 `POST /api/motion/calibration_session`，明确确认并限时限程）
   * `POST /api/motion/enable` — `{ "enabled": false }`（释放/锁紧电机）
+  * `POST /api/motion/exit_limit` — 仅用于已启用物理限位且单轴触发的急停恢复，需确认退出方向及当前急停代数。
   * `POST /api/motion/set_origin` — 将当前位置设为 `(0, 0)`
   * `POST /api/motion/calibrate` — `{ "axis": "x", "steps": 1000, "measured_mm": 12.5 }` 或 `{ "set_max": "x" }` 或 `{ "invert_dir": { "x": true } }`
   * `POST /api/zones/config` — `{ "rain_x_max": 230.0, "desert_x_min": 470.0 }`（或 `{ "set_from_current": "rain_x_max" }` 一键用当前 X 坐标标定分区边界并存 NVS）
   * `POST /api/actuators` — `{ "lamp_rain": 50, "lamp_desert": 0, "fan": 80, "pump_pct": 60, "pump_sec": 3, "servo_deg": 45 }`
+  * `POST /api/vibration` — 设置震动模式、频率、幅度和时长，发送 `{"active":false}` 停止。
   * `POST /api/feeder/dispense` — 触发一次阀门投料动作（并支持 `POST /api/feeder/config` 修改开关角与时长）
   * `POST /api/climate/config` — 设置自动控温/控湿开关、目标值、喷水坐标点与脉冲参数
   * `POST /api/timelapse/config` — 设置延时模式（`patrol` / `stationary`）、间隔、观测点列表、启动/停止

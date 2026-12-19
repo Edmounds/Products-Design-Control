@@ -12,33 +12,14 @@
 #include "timelapse.h"
 #include "web_server.h"
 #include "serial_cli.h"
+#include "control.h"
+#include "../../wifi_local.h"
+constexpr char AP_NAME[] = "MicroDominion", AP_PASSWORD[] = MD_WIFI_PASSWORD;
 
 void controlTask(void *) {
   if (bootFault[0]) requestEmergency();
   for (;;) {
-    if (recoveringLimit) {
-      if (!limitAxis(recoveryAxis) || limitAxis(1-recoveryAxis) || (recoveryStarted && !moving())) {
-        motorEnable(false);
-        stopMotion();
-        recoveringLimit=false;
-      } else if (!recoveryStarted && readyToStep()) {
-        recoveryStarted=stepAxis(recoveryAxis,recoveryDirection*100,false,true);
-        if (!recoveryStarted) { motorEnable(false); recoveringLimit=false; }
-      }
-    } else if (enabled && limitHit()) requestEmergency();
-    processEmergency();
-    const auto now=millis();
-    tickActuators(now);
-    tickHeat(now);
-    readCamResults();
-    tickWeb();
-    processEmergency();
-    if ((owner==MANUAL || owner==CALIBRATION) && !moving() && !pumping && !dispensing &&
-        !fanTest && !testLampEnd[0] && !testLampEnd[1] && due(now,manualUntil)) owner=IDLE;
-    if (!takeover.id) {
-      tickHumidity(now);
-      tickTimelapse(now);
-    }
+    tickControl();
     ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(2));
   }
 }
@@ -47,6 +28,7 @@ void setup() {
   loadConfig();
   humidityBootAt=millis();
   camBootId=esp_random();
+  snprintf(deviceId,sizeof deviceId,"md-%012llx",(unsigned long long)ESP.getEfuseMac());
   if (!initActuators()) bootFault="pwm_init_failed";
   if (!vibration.begin()) Serial.println("vibration_i2s_init_failed");
   initMotion();

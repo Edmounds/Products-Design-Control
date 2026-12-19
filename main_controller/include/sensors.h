@@ -3,21 +3,7 @@
 #include <Adafruit_AHTX0.h>
 #include <Adafruit_I2CDevice.h>
 
-struct Reading {
-  bool ok = false, tripped = true;
-  float t = NAN, rh = NAN;
-  uint32_t good = 0;
-};
-Reading readings[2];
-portMUX_TYPE readingMux = portMUX_INITIALIZER_UNLOCKED;
-Reading reading(int i) {
-  portENTER_CRITICAL(&readingMux);
-  const auto result = readings[i];
-  portEXIT_CRITICAL(&readingMux);
-  return result;
-}
-
-bool sensorExpired(const Reading &r) { return !r.good || millis()-r.good>=5000; }
+#include "readings.h"
 
 // The AHTX0 library polls busy indefinitely when the sensor is unplugged mid-read.
 bool waitAht(Adafruit_I2CDevice &device, uint8_t &status) {
